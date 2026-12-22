@@ -3,8 +3,9 @@ import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
 import { Race } from './sim.ts';
-import { newSample, shoulderDrop, Track } from './track.ts';
-import { World } from './world.ts';
+import { City } from './city.ts';
+import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
+import { Coast, type World } from './world.ts';
 import './style.css';
 
 // As cores já são finais: sem conversão por pixel, menos trabalho para o vídeo.
@@ -14,23 +15,36 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = LinearSRGBColorSpace;
 
-const scene = new Scene();
 const camera = new PerspectiveCamera(62, 1, 0.5, 700);
-const track = new Track();
-const world = new World(scene, track);
-const hud = new Hud(track);
+const hud = new Hud();
 const sound = new Sound();
 
 type Mode = 'menu' | 'race' | 'paused' | 'results';
 let mode: Mode = 'menu';
-let race = new Race(track);
 let autoGear = true;
-const views = race.cars.map((c) => new CarView(c.color));
-views.forEach((v) => scene.add(v.root));
+
+// ---------- Pistas: cada uma é montada na primeira vez que é escolhida ----------
+interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
+const stages = new Map<string, Stage>();
+function stageFor(def: TrackDef): Stage {
+  let s = stages.get(def.id);
+  if (!s) {
+    const track = new Track(def), scene = new Scene(), night = def.theme === 'city';
+    const world = night ? new City(scene, track) : new Coast(scene, track);
+    const views = new Race(track).cars.map((c) => new CarView(c.color, night));
+    views.forEach((v) => scene.add(v.root));
+    stages.set(def.id, (s = { track, scene, world, views }));
+  }
+  return s;
+}
+const load = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+const save = (key: string, v: string): void => { try { localStorage.setItem(key, v); } catch { /* sem armazenamento */ } };
+let { track, scene, world, views } = stageFor(TRACKS.find((d) => d.id === load('wtarace.track')) ?? TRACKS[0]);
+let race = new Race(track);
 
 // ---------- Qualidade adaptável: muda só a resolução interna ----------
 const LEVELS = [0.5, 0.6, 0.75, 0.9, 1];
-let level = 1, ceiling = LEVELS.length - 1, floor = 0, frames = 0, spent = 0, good = 0, fps = 0, before = 0;
+let level = 1, ceiling = LEVELS.length - 1, floor = 0, slow = 0, patience = 4, frames = 0, spent = 0, good = 0, fps = 0, before = 0;
 function resize(): void {
   const w = innerWidth, h = innerHeight, r = LEVELS[level];
   renderer.setPixelRatio(1);
@@ -49,7 +63,11 @@ function quality(dt: number): void {
     before = 0;
   } else if (fps < 45 && level > floor) { before = fps; ceiling = level = level - 1; good = 0; resize(); }
   else if (fps > 56 && level < ceiling) { if (++good >= 3) { good = 0; level++; resize(); } }
-  else good = 0;
+  else {
+    good = 0;
+    // Uma medição isolada pode enganar: se continuar lento, tenta baixar de novo, cada vez mais raro.
+    if (fps < 45 && level > 0 && ++slow >= patience) { slow = 0; patience *= 2; floor = 0; }
+  }
 }
 addEventListener('resize', resize);
 resize();
@@ -80,6 +98,20 @@ function startRace(): void {
   setMode('race');
 }
 function toMenu(): void { newRace(true); setMode('menu'); }
+function showTrack(): void {
+  hud.setTrack(track);
+  for (const d of TRACKS) $('track-' + d.id).setAttribute('aria-pressed', String(d === track.def));
+}
+function setTrack(def: TrackDef): void {
+  if (def === track.def) return;
+  ({ track, scene, world, views } = stageFor(def));
+  save('wtarace.track', def.id);
+  // Pista nova, medição nova: a qualidade volta a se ajustar.
+  ceiling = LEVELS.length - 1; patience = 4;
+  floor = slow = frames = spent = good = before = 0;
+  showTrack();
+  newRace(true);
+}
 function setGearMode(auto: boolean): void {
   autoGear = auto;
   $('gearAuto').setAttribute('aria-pressed', String(auto));
@@ -91,6 +123,7 @@ $('restart').onclick = startRace;
 $('resume').onclick = () => setMode('race');
 $('quit').onclick = toMenu;
 $('back').onclick = toMenu;
+for (const d of TRACKS) $('track-' + d.id).onclick = () => setTrack(d);
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
 
@@ -150,13 +183,12 @@ function handleEvents(): void {
 }
 
 function showResults(): void {
-  const best = race.player.bestLap;
-  let record = 0;
-  try { record = Number(localStorage.getItem('wtarace.lap')) || 0; } catch { /* sem armazenamento */ }
+  const best = race.player.bestLap, key = track.def.theme === 'coast' ? 'wtarace.lap' : 'wtarace.lap.' + track.def.id;
+  let record = Number(load(key)) || 0;
   const isRecord = !record || best < record;
   if (isRecord) {
     record = best;
-    try { localStorage.setItem('wtarace.lap', String(best)); } catch { /* sem armazenamento */ }
+    save(key, String(best));
   }
   hud.results(race.ranking(), race.player, record, isRecord);
   setMode('results');
@@ -180,6 +212,7 @@ function follow(dt: number): void {
     camera.updateProjectionMatrix();
   }
   world.sky.position.copy(camera.position);
+  world.update(p.dist);
 }
 
 // ---------- Laço principal ----------
@@ -217,11 +250,12 @@ function hudTick(dt: number): void {
   }
 }
 
+showTrack();
 toMenu();
 $('loading').remove();
 requestAnimationFrame(frame);
 
 // Apoio a testes no navegador (somente em desenvolvimento ou com ?teste).
 if (import.meta.env.DEV || location.search.includes('teste')) {
-  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get level() { return LEVELS[level]; }, renderer, camera, startRace } });
+  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get level() { return LEVELS[level]; }, renderer, camera, startRace, get scene() { return scene; }, get track() { return track; } } });
 }

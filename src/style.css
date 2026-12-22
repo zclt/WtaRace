@@ -23,7 +23,7 @@ html, body { height: 100%; overflow: hidden; background: #cfeefa; color: #fff; f
 #hint { position: absolute; bottom: 24px; left: 16px; max-width: calc(100% - 340px); background: #e8412f; border-radius: 8px; padding: 10px 16px; }
 #hint:empty { display: none; }
 #fps { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); background: #000c; padding: 3px 10px; font-size: 13px; border-radius: 4px; }
-.screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding: 5vh 6vw; width: min(620px, 100%); background: #14323fe6; overflow: auto; }
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding: 5vh 2vw 5vh 6vw; width: min(620px, 100%); background: #14323fe6; overflow: auto; }
 h1 { font-size: clamp(52px, 8vw, 92px); line-height: 0.9; font-weight: 900; font-style: italic; color: #ffd23f; }
 h1 span { display: block; font-size: 0.3em; line-height: 1.4; color: #fff; }
 h2 { font-size: 44px; line-height: 1.05; font-weight: 900; font-style: italic; color: #ffd23f; }

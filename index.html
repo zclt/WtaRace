@@ -29,9 +29,13 @@
 </div>
 
 <section id="menu" class="screen" hidden>
-  <h1>WTA Race<span>Costa do Coqueiral</span></h1>
+  <h1>WTA Race<span id="trackName">Costa do Coqueiral</span></h1>
   <p>4 voltas contra 3 rivais. O tanque dura cerca de 3 voltas, então pare uma vez no BOX para abastecer.</p>
   <button id="play" class="primary">Correr</button>
+  <div class="buttons">Pista
+    <button id="track-litoral" aria-pressed="true">Costa do Coqueiral</button>
+    <button id="track-cidade" aria-pressed="false">Cidade Lua Cheia</button>
+  </div>
   <div class="buttons">Câmbio
     <button id="gearAuto" aria-pressed="true">Automático</button>
     <button id="gearManual" aria-pressed="false">Manual</button>

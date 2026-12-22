@@ -15,14 +15,65 @@ export const PIT = { start: 60, end: 270, box: 170, lane: 11.2, inner: 8.2 };
 export const PUSH = 0.22;
 export const STEER = 11;
 
-// x (leste), y (altura), z (sul). O mar fica a leste, à direita da reta principal.
-const POINTS: [number, number, number][] = [
+type XYZ = [number, number, number];
+
+export interface TrackDef {
+  id: string;
+  name: string;
+  theme: 'coast' | 'city';
+  /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
+  points: XYZ[];
+}
+
+// O mar fica a leste, à direita da reta principal.
+const COAST_POINTS: XYZ[] = [
   [300, 5, 190], [300, 5, 60], [300, 5, -80], [294, 6, -220], [250, 9, -335], [150, 13, -388],
   [55, 15, -340], [10, 14, -245], [-55, 13, -175], [-150, 15, -190], [-250, 20, -268], [-350, 24, -245],
   [-392, 24, -150], [-340, 20, -50], [-245, 16, 10], [-195, 14, 95], [-240, 13, 190], [-325, 15, 275],
   [-318, 16, 370], [-220, 13, 412], [-115, 9, 365], [-30, 7, 285], [60, 6, 262], [130, 6, 325],
   [205, 5, 398], [280, 5, 370], [300, 5, 285],
 ];
+
+/** Ruas retas ligadas por esquinas arredondadas. Cada esquina: x, altura, z, raio. */
+function streets(start: XYZ, corners: [number, number, number, number][]): XYZ[] {
+  const out: XYZ[] = [start], n = corners.length;
+  let from = start;
+  const line = (to: XYZ) => {
+    const parts = Math.max(1, Math.round(Math.hypot(to[0] - from[0], to[2] - from[2]) / 20));
+    for (let i = 1; i <= parts; i++) {
+      const f = i / parts, e = f * f * (3 - 2 * f);
+      out.push([from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * e, from[2] + (to[2] - from[2]) * f]);
+    }
+    from = to;
+  };
+  for (let c = 0; c < n; c++) {
+    const [x, y, z, r] = corners[c], a = c ? corners[c - 1] : start, b = c + 1 < n ? corners[c + 1] : start;
+    const la = Math.hypot(x - a[0], z - a[2]), lb = Math.hypot(b[0] - x, b[2] - z);
+    const ux = (x - a[0]) / la, uz = (z - a[2]) / la, vx = (b[0] - x) / lb, vz = (b[2] - z) / lb;
+    const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz), cut = r * Math.tan(Math.abs(turn) / 2), sg = Math.sign(turn);
+    line([x - ux * cut, y, z - uz * cut]);
+    const cx = from[0] - uz * r * sg, cz = from[2] + ux * r * sg, steps = Math.max(2, Math.round((Math.abs(turn) * r) / 10));
+    for (let i = 1; i <= steps; i++) {
+      const t = (turn * i) / steps, dx = uz * r * sg, dz = -ux * r * sg;
+      out.push([cx + dx * Math.cos(t) - dz * Math.sin(t), y, cz + dx * Math.sin(t) + dz * Math.cos(t)]);
+    }
+    from = out[out.length - 1];
+  }
+  line(start);
+  out.pop(); // a curva fecha sozinha
+  return out;
+}
+
+export const COAST: TrackDef = { id: 'litoral', name: 'Costa do Coqueiral', theme: 'coast', points: COAST_POINTS };
+export const CITY: TrackDef = {
+  id: 'cidade', name: 'Cidade Lua Cheia', theme: 'city',
+  points: streets([300, 4, 180], [
+    [300, 6, -300, 55], [110, 9, -300, 42], [110, 6, -120, 40], [-70, 6, -120, 40], [-70, 12, -310, 45],
+    [-330, 16, -310, 70], [-330, 9, -20, 85], [-200, 5, 110, 75], [-330, 8, 240, 85], [-330, 6, 390, 50],
+    [-60, 4, 390, 120], [40, 4, 330, 120], [300, 4, 330, 55],
+  ]),
+};
+export const TRACKS: TrackDef[] = [COAST, CITY];
 
 const STEP = 2;
 
@@ -39,8 +90,11 @@ export class Track {
   /** Velocidade ideal em cada ponto, já contando a distância de frenagem. */
   readonly ideal: Float32Array;
 
-  constructor() {
-    const curve = new CatmullRomCurve3(POINTS.map((p) => new Vector3(...p)), true, 'centripetal');
+  readonly def: TrackDef;
+
+  constructor(def: TrackDef = COAST) {
+    this.def = def;
+    const curve = new CatmullRomCurve3(def.points.map((p) => new Vector3(...p)), true, 'centripetal');
     curve.arcLengthDivisions = 3000;
     this.length = curve.getLength();
     const n = (this.n = Math.round(this.length / STEP));
@@ -113,7 +167,7 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Terreno em grade, que acompanha a altura da pista e desce para o mar a leste. */
+/** Terreno em grade, que acompanha a altura da pista. No litoral tem morros e desce para o mar a leste. */
 export class Terrain {
   static readonly CELL = 14;
   static readonly MIN_X = -602; static readonly MIN_Z = -616;
@@ -134,6 +188,7 @@ export class Terrain {
       }
       const d = Math.sqrt(best);
       let h = sy / sw - 1.9;
+      if (track.def.theme === 'city') { this.h[j * this.nx + i] = h; continue; }
       const noise = 0.5 + 0.28 * Math.sin(x * 0.021 + z * 0.009) + 0.22 * Math.sin(z * 0.027 - x * 0.013 + 1.7);
       h += smooth(30, 190, d) * (8 + 62 * noise * noise);
       const coast = 345 + 9 * Math.sin(z * 0.017);

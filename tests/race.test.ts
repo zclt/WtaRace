@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Track } from '../src/track.ts';
+import { Track, TRACKS } from '../src/track.ts';
 import { LAPS, Race } from '../src/sim.ts';
 
 const track = new Track();
@@ -8,8 +8,8 @@ const run = (r: Race, until: () => boolean, dt = 1 / 30, max = 600) => {
   while (!until() && r.time < max) r.update(dt);
 };
 
-test('corrida completa: todos terminam, param no box e ficam na pista', () => {
-  const r = new Race(track);
+for (const def of TRACKS) test(def.name + ': corrida completa: todos terminam, param no box e ficam na pista', () => {
+  const r = new Race(new Track(def));
   r.demo = true;
   const stops = new Map<string, number>(), was = new Map<string, boolean>();
   let off = 0, n = 0;

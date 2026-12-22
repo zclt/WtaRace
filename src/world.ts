@@ -1,4 +1,4 @@
-// Cenário: litoral brasileiro inventado, dividido em blocos para só desenhar o que aparece.
+// Cenário, dividido em blocos para só desenhar o que aparece. World tem o que toda pista usa; Coast é o litoral.
 import {
   CanvasTexture, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, type Object3D,
 } from 'three';
@@ -8,9 +8,9 @@ import { CURB, newSample, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } f
 const HORIZON = 0xcfeefa;
 const SAND = 0xf0d79a, GRASS = 0x63b04a, SEA = 0x1fa7c4;
 
-type P = [number, number, number];
+export type P = [number, number, number];
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -19,38 +19,55 @@ function rng(seed: number): () => number {
   };
 }
 
-export class World {
+export abstract class World {
   /** Céu, que acompanha a câmera. */
   readonly sky = new Group();
-  private readonly solid = new MeshBasicMaterial({ vertexColors: true });
-  private readonly thin = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-  private readonly terrain: Terrain;
-  private readonly scene: Scene;
-  private readonly track: Track;
+  protected readonly solid = new MeshBasicMaterial({ vertexColors: true });
+  protected readonly thin = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+  protected readonly terrain: Terrain;
+  protected readonly scene: Scene;
+  protected readonly track: Track;
+  /** Cor da luz ambiente nas peças do cenário. */
+  protected readonly tone: P;
 
-  constructor(scene: Scene, track: Track) {
+  constructor(scene: Scene, track: Track, horizon: number, tone: P) {
     this.scene = scene;
     this.track = track;
+    this.tone = tone;
     this.terrain = new Terrain(track);
-    scene.fog = new Fog(HORIZON, 160, 560);
-    this.buildSky();
-    this.buildTerrain();
-    this.buildRoad();
-    this.buildScenery();
-    this.buildStart();
+    scene.fog = new Fog(horizon, 160, 560);
   }
 
-  private add(geo: Geo, mat: MeshBasicMaterial, order: number, parent: Object3D = this.scene): void {
-    if (geo.empty) return;
+  /** Cores da faixa de fora e do acostamento. */
+  protected abstract sides(idx: number, band: number): [number, number];
+  protected readonly asphalt: [number, number] = [0x4d515e, 0x565a68];
+  /** Luz em um ponto da pista; sem ela, vale o tom geral. */
+  protected light?(s: number, off: number): P;
+  protected drop(off: number): number { return shoulderDrop(off); }
+  /** Peças extras na beira da pista, na mesma malha do asfalto. */
+  protected edge?(g: Geo, i: number, s: number, ds: number): void;
+  /** Tamanho dos blocos de cenário, em metros de pista. */
+  protected readonly block: number = 110;
+  /** Malhas que acompanham a rua, com o trecho (em metros) que cada uma cobre. */
+  protected readonly spans: { mesh: Mesh; from: number; to: number }[] = [];
+  protected span(mesh: Mesh | null, from: number, to: number): void {
+    if (mesh) this.spans.push({ mesh, from, to });
+  }
+  /** Chamado a cada quadro com a posição do carro na pista. */
+  update(_dist: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
+
+  protected add(geo: Geo, mat: MeshBasicMaterial, order: number, parent: Object3D = this.scene): Mesh | null {
+    if (geo.empty) return null;
     const m = new Mesh(geo.build(), mat);
     m.matrixAutoUpdate = false;
     m.renderOrder = order;
     parent.add(m);
+    return m;
   }
 
-  private buildSky(): void {
+  /** Céu em anéis: elevação (radianos) e cor de cada borda. */
+  protected skyDome(rings: [number, number][]): Geo {
     const g = new Geo(), R = 620, inside: P = [0, 0, 0], N = 16;
-    const rings: [number, number][] = [[-0.12, HORIZON], [0.03, HORIZON], [0.16, 0x8fd6f5], [0.4, 0x4fb2ee], [0.8, 0x2b8fe0], [1.57, 0x2380d4]];
     const p = (e: number, i: number): P => {
       const a = (i / N) * Math.PI * 2;
       return [Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R];
@@ -63,6 +80,175 @@ export class World {
         g.quad(p(a, i), p(a, i + 1), p(z, i + 1), p(z, i), mix(c0, c1, (b + 0.5) / bands), inside, false);
       }
     }
+    return g;
+  }
+
+  protected addSky(g: Geo): void {
+    this.add(g, new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide }), 10, this.sky);
+    this.sky.children[0].frustumCulled = false;
+    this.scene.add(this.sky);
+  }
+
+  protected point(s: number, off: number, up = 0): P {
+    const p = this.track.at(s, newSample()), h = Math.hypot(p.tx, p.tz);
+    return [p.x - (p.tz / h) * off, p.y + this.drop(off) + up, p.z + (p.tx / h) * off];
+  }
+
+  protected buildRoad(): void {
+    const t = this.track, cols = [-SKIRT, -SHOULDER, -CURB, -7, -2.45, -2.2, 2.2, 2.45, 7, CURB, SHOULDER, SKIRT];
+    const segs = Math.round(t.length / 4), ds = t.length / segs, block = 30;
+    let g = new Geo(this.tone), prev = cols.map((c) => this.point(0, c));
+    let light = this.light && cols.map((c) => this.light!(0, c));
+    for (let i = 0; i < segs; i++) {
+      const s = i * ds, next = cols.map((c) => this.point((s + ds) % t.length, c));
+      const nextLight = this.light && cols.map((c) => this.light!((s + ds) % t.length, c));
+      const idx = t.index(s), k = t.k[idx], band = (i >> 1) & 1;
+      const asphalt = this.asphalt[band];
+      const [skirt, side] = this.sides(idx, band);
+      const curb = Math.abs(k) > 1 / 160 ? (i & 1 ? 0xe23d2e : 0xffffff) : 0xf4f4f0;
+      const dash = i % 4 < 2 ? 0xf4f4f0 : asphalt;
+      const inPit = s > PIT.start - 4 && s < PIT.end + 4;
+      const box = s > PIT.box - 8 && s < PIT.box + 8;
+      const pitGate = s < PIT.start + 26 || s > PIT.end - 26;
+      const colors = [skirt, side, curb, asphalt, dash, asphalt, dash, asphalt,
+        inPit ? (pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230) : curb,
+        inPit ? (box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a) : side, skirt];
+      for (let c = 0; c < colors.length; c++) {
+        g.quad(prev[c], prev[c + 1], next[c + 1], next[c], colors[c], [prev[c][0], -900, prev[c][2]], true,
+          light && nextLight && [light[c], light[c + 1], nextLight[c + 1], nextLight[c]]);
+      }
+      this.edge?.(g, i, s, ds);
+      prev = next; light = nextLight;
+      if ((i + 1) % block === 0 || i === segs - 1) {
+        this.span(this.add(g, this.solid, 1), Math.floor(i / block) * block * ds, s + ds);
+        g = new Geo(this.tone);
+      }
+    }
+  }
+
+  protected nearest(x: number, z: number): number {
+    let best = Infinity;
+    for (let i = 0; i < this.track.n; i += 3) {
+      best = Math.min(best, (this.track.px[i] - x) ** 2 + (this.track.pz[i] - z) ** 2);
+    }
+    return Math.sqrt(best);
+  }
+
+  private blocks: Geo[] = [];
+
+  /** Põe uma peça ao lado da pista, com a frente virada para ela. */
+  protected put(s: number, off: number, make: (g: Geo) => void, clear = 17): void {
+    const t = this.track, p = newSample();
+    s = t.wrap(s);
+    const [x, y, z] = this.point(s, off);
+    if (Math.abs(off) > SHOULDER && this.nearest(x, z) < Math.min(clear, Math.abs(off) - 0.8)) return;
+    const ground = Math.abs(off) < SKIRT ? Math.max(this.terrain.at(x, z), y) : this.terrain.at(x, z);
+    if (ground < 0.5) return;
+    t.at(s, p);
+    const side = Math.sign(off), h = Math.hypot(p.tx, p.tz);
+    const g = this.blocks[Math.floor(s / this.block)] ??= new Geo(this.tone);
+    // "Frente" da peça aponta para a pista.
+    g.place(x, ground - 0.15, z, (side * p.tz) / h, (-side * p.tx) / h);
+    make(g);
+  }
+
+  protected flush(): void {
+    this.blocks.forEach((g, i) => this.span(this.add(g, this.thin, 2), i * this.block, (i + 1) * this.block));
+    this.blocks = [];
+  }
+
+  protected cornerSigns(): void {
+    const t = this.track;
+    // Placas de curva, do lado de fora
+    for (let s = 0; s < t.length; s += 13) {
+      const k = t.k[t.index(s)];
+      if (Math.abs(k) < 1 / 85) continue;
+      const side = k > 0 ? -1 : 1;
+      this.put(s, side * 14.4, (g) => {
+        g.box(-0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666).box(0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666);
+        g.box(0, 0.9, 0, 2.6, 1.5, 0.15, 0xf2c230, { lit: !this.light });
+        // Seta para dentro da curva. A frente da placa olha para a pista.
+        const d = side > 0 ? -1 : 1, q = side;
+        const dir = d * q * -1;
+        for (const o of [-0.65, 0.35]) {
+          g.box(o * dir, 1.65, 0.1, 0.4, 0.6, 0.08, 0x22252e, { tx: -0.4 * dir });
+          g.box(o * dir - 0.4 * dir, 1.05, 0.1, 0.4, 0.6, 0.08, 0x22252e, { tx: 0.4 * dir });
+        }
+      });
+    }
+  }
+
+  protected pitBoxes(colors: [number, number]): void {
+    for (let i = 0; i < 4; i++) {
+      this.put(PIT.box - 27 + i * 18, 19.5, (g) => {
+        g.box(0, -3, 0, 17, 7.2, 6, colors[i % 2 ? 0 : 1]);
+        g.box(0, 4.2, 0.8, 18, 0.5, 8.6, 0xe8412f);
+        g.box(0, 0.2, 3, 12, 3, 0.2, 0x2b2f3a);
+      }, 14);
+    }
+  }
+
+  protected sign(text: string, w: number, h: number, bg: string, fg: string): Mesh {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 64;
+    const x = c.getContext('2d')!;
+    x.fillStyle = bg; x.fillRect(0, 0, 512, 64);
+    x.fillStyle = fg; x.font = 'italic 900 46px "Arial Black", Arial, sans-serif';
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(text, 256, 35, 490);
+    return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: new CanvasTexture(c) }));
+  }
+
+  protected gantry(s: number, from: number, to: number, height: number, text: string, bg: string, fg: string, wide = Math.abs(to - from)): void {
+    const a = this.point(s, from), b = this.point(s, to), t = this.track.at(s, newSample());
+    const g = new Geo(this.tone), y = Math.max(a[1], b[1]);
+    for (const q of [a, b]) g.place(q[0], q[1] - 0.5, q[2], t.tx, t.tz).box(0, 0, 0, 0.5, height + 0.5, 0.5, 0xfaf3e3);
+    g.place((a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, t.tx, t.tz).box(0, height - 1.5, 0, Math.abs(to - from) + 0.5, 1.9, 0.5, 0x22252e);
+    this.add(g, this.solid, 2);
+    const m = this.sign(text, wide, 1.6, bg, fg);
+    m.position.set((a[0] + b[0]) / 2 - t.tx * 0.32, y + height - 0.55, (a[2] + b[2]) / 2 - t.tz * 0.32);
+    m.rotation.y = Math.atan2(-t.tx, -t.tz);
+    m.renderOrder = 2;
+    this.scene.add(m);
+  }
+
+  protected buildStart(): void {
+    const g = new Geo();
+    for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) {
+      const s = j * 1, x = i - 7;
+      g.quad(this.point(s, x, 0.04), this.point(s, x + 1, 0.04), this.point(s + 1, x + 1, 0.04), this.point(s + 1, x, 0.04),
+        (i + j) & 1 ? 0xffffff : 0x1c1e26, [0, -900, 0]);
+    }
+    // Vagas do grid
+    for (let i = 0; i < 4; i++) {
+      const s = this.track.length - 8 - i * 9 + 2.6, x = i % 2 ? 3 : -3;
+      g.quad(this.point(s, x - 1.3, 0.04), this.point(s, x + 1.3, 0.04), this.point(s + 0.3, x + 1.3, 0.04), this.point(s + 0.3, x - 1.3, 0.04),
+        0xffffff, [0, -900, 0]);
+    }
+    this.add(g, this.solid, 2);
+    this.gantry(4, -9.5, 9.5, 7.5, `WTA RACE  •  ${this.track.def.name.toUpperCase()}`, '#e8412f', '#ffffff');
+    this.gantry(PIT.start + 8, 8.4, 14.2, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
+  }
+}
+
+export class Coast extends World {
+  constructor(scene: Scene, track: Track) {
+    super(scene, track, HORIZON, [1, 1, 1]);
+    this.buildSky();
+    this.buildTerrain();
+    this.buildRoad();
+    this.buildScenery();
+    this.buildStart();
+  }
+
+  protected sides(idx: number, band: number): [number, number] {
+    const c = this.track.px[idx] > 262 ? (band ? SAND : 0xe6cb8a) : band ? 0x6cba50 : 0x5fac47;
+    return [c, c];
+  }
+
+  private buildSky(): void {
+    const g = this.skyDome([[-0.12, HORIZON], [0.03, HORIZON], [0.16, 0x8fd6f5], [0.4, 0x4fb2ee], [0.8, 0x2b8fe0], [1.57, 0x2380d4]]);
+    const inside: P = [0, 0, 0];
     // Sol e nuvens
     const disc = (az: number, e: number, r: number, color: number, sy = 1) => {
       const at = (k: number): P => {
@@ -78,10 +264,7 @@ export class World {
       disc(az, e, 0.1 + rnd() * 0.05, 0xffffff, 0.24);
       disc(az + 0.07, e + 0.02, 0.055, 0xffffff, 0.45);
     }
-    const mat = new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide });
-    this.add(g, mat, 10, this.sky);
-    this.sky.children[0].frustumCulled = false;
-    this.scene.add(this.sky);
+    this.addSky(g);
 
     const sea = new Mesh(new PlaneGeometry(2400, 2400), new MeshBasicMaterial({ color: SEA }));
     sea.rotation.x = -Math.PI / 2;
@@ -111,63 +294,8 @@ export class World {
     }
   }
 
-  private point(s: number, off: number, up = 0): P {
-    const p = this.track.at(s, newSample()), h = Math.hypot(p.tx, p.tz);
-    return [p.x - (p.tz / h) * off, p.y + shoulderDrop(off) + up, p.z + (p.tx / h) * off];
-  }
-
-  private buildRoad(): void {
-    const t = this.track, cols = [-SKIRT, -SHOULDER, -CURB, -7, -2.45, -2.2, 2.2, 2.45, 7, CURB, SHOULDER, SKIRT];
-    const segs = Math.round(t.length / 4), ds = t.length / segs, block = 30;
-    let g = new Geo(), prev = cols.map((c) => this.point(0, c));
-    for (let i = 0; i < segs; i++) {
-      const s = i * ds, next = cols.map((c) => this.point((s + ds) % t.length, c));
-      const idx = t.index(s), k = t.k[idx], band = (i >> 1) & 1;
-      const asphalt = band ? 0x565a68 : 0x4d515e;
-      const coast = t.px[idx] > 262;
-      const side = coast ? (band ? SAND : 0xe6cb8a) : band ? 0x6cba50 : 0x5fac47;
-      const curb = Math.abs(k) > 1 / 160 ? (i & 1 ? 0xe23d2e : 0xffffff) : 0xf4f4f0;
-      const dash = i % 4 < 2 ? 0xf4f4f0 : asphalt;
-      const inPit = s > PIT.start - 4 && s < PIT.end + 4;
-      const box = s > PIT.box - 8 && s < PIT.box + 8;
-      const pitGate = s < PIT.start + 26 || s > PIT.end - 26;
-      const colors = [side, side, curb, asphalt, dash, asphalt, dash, asphalt,
-        inPit ? (pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230) : curb,
-        inPit ? (box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a) : side, side];
-      for (let c = 0; c < colors.length; c++) {
-        g.quad(prev[c], prev[c + 1], next[c + 1], next[c], colors[c], [prev[c][0], -900, prev[c][2]]);
-      }
-      prev = next;
-      if ((i + 1) % block === 0 || i === segs - 1) { this.add(g, this.solid, 1); g = new Geo(); }
-    }
-  }
-
-  private nearest(x: number, z: number): number {
-    let best = Infinity;
-    for (let i = 0; i < this.track.n; i += 3) {
-      best = Math.min(best, (this.track.px[i] - x) ** 2 + (this.track.pz[i] - z) ** 2);
-    }
-    return Math.sqrt(best);
-  }
-
   private buildScenery(): void {
-    const t = this.track, rnd = rng(42), block = 110, p = newSample();
-    const blocks: Geo[] = Array.from({ length: Math.ceil(t.length / block) }, () => new Geo());
-
-    const put = (s: number, off: number, make: (g: Geo) => void, clear = 17) => {
-      s = t.wrap(s);
-      const [x, y, z] = this.point(s, off);
-      if (Math.abs(off) > SHOULDER && this.nearest(x, z) < Math.min(clear, Math.abs(off) - 0.8)) return;
-      const ground = Math.abs(off) < SKIRT ? Math.max(this.terrain.at(x, z), y) : this.terrain.at(x, z);
-      if (ground < 0.5) return;
-      t.at(s, p);
-      const side = Math.sign(off), h = Math.hypot(p.tx, p.tz);
-      const g = blocks[Math.floor(s / block)];
-      // "Frente" da peça aponta para a pista.
-      g.place(x, ground - 0.15, z, (side * p.tz) / h, (-side * p.tx) / h);
-      make(g);
-    };
-
+    const t = this.track, rnd = rng(42), put = this.put.bind(this);
     const palm = (g: Geo) => {
       const h = 6 + rnd() * 3.5, lx = (rnd() - 0.5) * 2, lz = rnd() * 1.6;
       g.box(0, 0, 0, 0.6, h / 2, 0.6, 0x9a7148, { tw: 0.42, td: 0.42, tx: lx * 0.35, tz: lz * 0.35 });
@@ -240,33 +368,9 @@ export class World {
       }
     }
 
-    // Placas de curva, do lado de fora
-    for (let s = 0; s < t.length; s += 13) {
-      const k = t.k[t.index(s)];
-      if (Math.abs(k) < 1 / 85) continue;
-      const side = k > 0 ? -1 : 1;
-      put(s, side * 14.4, (g) => {
-        g.box(-0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666).box(0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666);
-        g.box(0, 0.9, 0, 2.6, 1.5, 0.15, 0xf2c230);
-        // Seta para dentro da curva. A frente da placa olha para a pista.
-        const d = side > 0 ? -1 : 1, q = side;
-        const dir = d * q * -1;
-        for (const o of [-0.65, 0.35]) {
-          g.box(o * dir, 1.65, 0.1, 0.4, 0.6, 0.08, 0x22252e, { tx: -0.4 * dir });
-          g.box(o * dir - 0.4 * dir, 1.05, 0.1, 0.4, 0.6, 0.08, 0x22252e, { tx: 0.4 * dir });
-        }
-      });
-    }
-
-    // Boxes
-    for (let i = 0; i < 4; i++) {
-      put(PIT.box - 27 + i * 18, 19.5, (g) => {
-        g.box(0, -3, 0, 17, 7.2, 6, i % 2 ? 0xfaf3e3 : 0x5cc8c0);
-        g.box(0, 4.2, 0.8, 18, 0.5, 8.6, 0xe8412f);
-        g.box(0, 0.2, 3, 12, 3, 0.2, 0x2b2f3a);
-      }, 14);
-    }
-    blocks.forEach((g) => this.add(g, this.thin, 2));
+    this.cornerSigns();
+    this.pitBoxes([0xfaf3e3, 0x5cc8c0]);
+    this.flush();
 
     // Barcos
     const g = new Geo();
@@ -280,47 +384,5 @@ export class World {
       } else g.box(0, 1.3, -1, 2.4, 2, 3.5, walls[i % 5]);
     }
     this.add(g, this.thin, 3);
-  }
-
-  private sign(text: string, w: number, h: number, bg: string, fg: string): Mesh {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 64;
-    const x = c.getContext('2d')!;
-    x.fillStyle = bg; x.fillRect(0, 0, 512, 64);
-    x.fillStyle = fg; x.font = 'italic 900 46px "Arial Black", Arial, sans-serif';
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(text, 256, 35, 490);
-    return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: new CanvasTexture(c) }));
-  }
-
-  private gantry(s: number, from: number, to: number, height: number, text: string, bg: string, fg: string): void {
-    const a = this.point(s, from), b = this.point(s, to), t = this.track.at(s, newSample());
-    const g = new Geo(), y = Math.max(a[1], b[1]);
-    for (const q of [a, b]) g.place(q[0], q[1] - 0.5, q[2], t.tx, t.tz).box(0, 0, 0, 0.5, height + 0.5, 0.5, 0xfaf3e3);
-    g.place((a[0] + b[0]) / 2, y, (a[2] + b[2]) / 2, t.tx, t.tz).box(0, height - 1.5, 0, Math.abs(to - from) + 0.5, 1.9, 0.5, 0x22252e);
-    this.add(g, this.solid, 2);
-    const m = this.sign(text, Math.abs(to - from), 1.6, bg, fg);
-    m.position.set((a[0] + b[0]) / 2 - t.tx * 0.32, y + height - 0.55, (a[2] + b[2]) / 2 - t.tz * 0.32);
-    m.rotation.y = Math.atan2(-t.tx, -t.tz);
-    m.renderOrder = 2;
-    this.scene.add(m);
-  }
-
-  private buildStart(): void {
-    const g = new Geo();
-    for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) {
-      const s = j * 1, x = i - 7;
-      g.quad(this.point(s, x, 0.04), this.point(s, x + 1, 0.04), this.point(s + 1, x + 1, 0.04), this.point(s + 1, x, 0.04),
-        (i + j) & 1 ? 0xffffff : 0x1c1e26, [0, -900, 0]);
-    }
-    // Vagas do grid
-    for (let i = 0; i < 4; i++) {
-      const s = this.track.length - 8 - i * 9 + 2.6, x = i % 2 ? 3 : -3;
-      g.quad(this.point(s, x - 1.3, 0.04), this.point(s, x + 1.3, 0.04), this.point(s + 0.3, x + 1.3, 0.04), this.point(s + 0.3, x - 1.3, 0.04),
-        0xffffff, [0, -900, 0]);
-    }
-    this.add(g, this.solid, 2);
-    this.gantry(4, -9.5, 9.5, 7.5, 'WTA RACE  •  COSTA DO COQUEIRAL', '#e8412f', '#ffffff');
-    this.gantry(PIT.start + 8, 8.4, 14.2, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
   }
 }

@@ -1,6 +1,7 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas na Costa do Coqueiral contra 3 rivais do computador.
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em duas pistas: Costa do Coqueiral
+(litoral, de dia) e Cidade Lua Cheia (cidade, à noite). A pista é escolhida no menu.
 
 ## Jogar
 
@@ -28,9 +29,10 @@ de entrada e o carro para sozinho na vaga verde.
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| `src/track.ts` | Traçado da pista e terreno |
+| `src/track.ts` | Traçado das pistas e terreno |
 | `src/sim.ts` | Física, marchas, nitro, combustível, rivais |
-| `src/world.ts` | Cenário |
+| `src/world.ts` | Cenário comum às pistas e o litoral |
+| `src/city.ts` | Cenário da cidade à noite |
 | `src/car.ts` | Modelo do carro |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |

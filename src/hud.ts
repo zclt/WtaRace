@@ -15,10 +15,13 @@ export class Hud {
   private readonly base = document.createElement('canvas');
   private msgUntil = 0;
   private sx = 1; private ox = 0; private oz = 0;
-  private readonly track: Track;
+  private track!: Track;
 
-  constructor(track: Track) {
+  /** Troca o minimapa e os nomes para a pista escolhida. */
+  setTrack(track: Track): void {
     this.track = track;
+    $('trackName').textContent = track.def.name;
+    this.base.width = 0;
     const S = this.map.width, pad = 12;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < track.n; i++) {
@@ -101,7 +104,7 @@ export class Hud {
     this.standings(order, player);
     const place = order.indexOf(player) + 1;
     $('resTitle').textContent = place === 1 ? 'Você venceu!' : `Você chegou em ${place}º`;
-    $('resRecord').textContent = isRecord ? `Novo recorde de volta: ${clock(record)}` : `Recorde de volta: ${clock(record)}`;
+    $('resRecord').textContent = isRecord ? `Novo recorde de volta em ${this.track.def.name}: ${clock(record)}` : `Recorde de volta em ${this.track.def.name}: ${clock(record)}`;
   }
 
   /** Tabela final; os rivais que ainda correm entram conforme chegam. */

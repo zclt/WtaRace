@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 
 type P = [number, number, number];
 const SUN: P = [0.45, 0.8, 0.4];
+const WHITE: P = [1, 1, 1];
 
 export const mix = (a: number, b: number, t: number): number => {
   const c = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
@@ -15,6 +16,10 @@ export class Geo {
   private col: number[] = [];
   private o: P = [0, 0, 0];
   private f: [number, number] = [0, -1];
+  private readonly tone: P;
+
+  /** `tone` multiplica as cores iluminadas: branco de dia, azulado à noite. */
+  constructor(tone: P = [1, 1, 1]) { this.tone = tone; }
 
   get empty(): boolean { return this.pos.length === 0; }
 
@@ -32,8 +37,8 @@ export class Geo {
     return [this.o[0] - fz * p[0] + fx * p[2], this.o[1] + p[1], this.o[2] + fx * p[0] + fz * p[2]];
   }
 
-  /** Triângulo no mundo, virado para longe do ponto `inside`. */
-  tri(a: P, b: P, c: P, color: number, inside: P, lit = true): void {
+  /** Triângulo no mundo, virado para longe do ponto `inside`. `light` dá a luz de cada vértice, no lugar do tom geral. */
+  tri(a: P, b: P, c: P, color: number, inside: P, lit = true, light?: [P, P, P]): void {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -41,16 +46,16 @@ export class Geo {
     const l = (Math.hypot(nx, ny, nz) || 1) * (flip ? -1 : 1);
     nx /= l; ny /= l; nz /= l;
     const s = lit ? 0.62 + 0.42 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) + 0.06 * ny : 1;
-    const r = Math.min(1, (((color >> 16) & 255) / 255) * s);
-    const g = Math.min(1, (((color >> 8) & 255) / 255) * s);
-    const bl = Math.min(1, ((color & 255) / 255) * s);
     this.pos.push(...a, ...(flip ? c : b), ...(flip ? b : c));
-    for (let i = 0; i < 3; i++) this.col.push(r, g, bl);
+    for (let i = 0; i < 3; i++) {
+      const k = light ? light[flip && i ? 3 - i : i] : lit ? this.tone : WHITE;
+      for (let c = 0; c < 3; c++) this.col.push(Math.min(1, (((color >> (16 - c * 8)) & 255) / 255) * s * k[c]));
+    }
   }
 
-  quad(a: P, b: P, c: P, d: P, color: number, inside: P, lit = true): void {
-    this.tri(a, b, c, color, inside, lit);
-    this.tri(a, c, d, color, inside, lit);
+  quad(a: P, b: P, c: P, d: P, color: number, inside: P, lit = true, light?: [P, P, P, P]): void {
+    this.tri(a, b, c, color, inside, lit, light && [light[0], light[1], light[2]]);
+    this.tri(a, c, d, color, inside, lit, light && [light[0], light[2], light[3]]);
   }
 
   /** Triângulo solto em coordenadas locais (folhas, bandeiras). */
