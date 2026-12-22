@@ -2,7 +2,12 @@
 
 Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em quatro pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer) e
-Mina do Breu (mina abandonada, toda dentro da montanha). A pista é escolhida no menu.
+Mina do Breu (mina abandonada, toda dentro da montanha). Há dois modos, escolhidos no menu:
+
+- **Corrida**: uma corrida avulsa na pista que você escolher.
+- **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4 e 2 pontos. A classificação aparece
+  depois de cada corrida. No empate, vale quem tem mais vitórias, depois mais segundos lugares e assim por diante e,
+  por fim, a corrida mais recente. O progresso fica guardado entre as corridas.
 
 ## Jogar
 
@@ -39,6 +44,7 @@ lado livre. Em cerca de 40% da volta não há luminárias, só os faróis.
 | --- | --- |
 | `src/track.ts` | Traçado das pistas e terreno |
 | `src/sim.ts` | Física, marchas, nitro, combustível, rivais |
+| `src/championship.ts` | Pontos e classificação do campeonato |
 | `src/world.ts` | Cenário comum às pistas e o litoral |
 | `src/city.ts` | Cenário da cidade à noite |
 | `src/snow.ts` | Cenário das montanhas geladas |

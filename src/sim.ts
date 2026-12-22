@@ -117,6 +117,14 @@ export class Race {
     return p;
   }
 
+  /** Classificação final: corre à parte o que falta para os outros carros, sem mexer nesta corrida. */
+  outcome(): Car[] {
+    const r: Race = Object.assign(Object.create(Race.prototype), this, { cars: this.cars.map((c) => ({ ...c })), events: [], demo: true });
+    Object.assign(r, { player: r.cars[this.cars.indexOf(this.player)] });
+    for (let i = 0; i < 18000 && r.cars.some((c) => !c.finish); i++) r.step(1 / 60);
+    return r.ranking();
+  }
+
   inPit(c: Car): boolean {
     const s = this.track.wrap(c.dist);
     return s > PIT.start && s < PIT.end && c.x * this.track.pitSide > PIT.inner && c.dist > 0;

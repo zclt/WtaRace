@@ -1,4 +1,5 @@
-import { ColorManagement, LinearSRGBColorSpace, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { ColorManagement, LinearSRGBColorSpace, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
+import { Championship } from './championship.ts';
 import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
@@ -21,28 +22,40 @@ const camera = new PerspectiveCamera(62, 1, 0.5, 700);
 const hud = new Hud();
 const sound = new Sound();
 
-type Mode = 'menu' | 'race' | 'paused' | 'results';
+type Mode = 'menu' | 'race' | 'paused' | 'results' | 'champion';
 let mode: Mode = 'menu';
 let autoGear = true;
 
-// ---------- Pistas: cada uma é montada na primeira vez que é escolhida ----------
+// ---------- Pistas: só uma fica montada, para não acumular memória ----------
 interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
-const stages = new Map<string, Stage>();
 function stageFor(def: TrackDef): Stage {
-  let s = stages.get(def.id);
-  if (!s) {
-    const track = new Track(def), scene = new Scene();
-    const world = new { coast: Coast, city: City, snow: Snow, mine: Mine }[def.theme](scene, track);
-    const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
-    views.forEach((v) => scene.add(v.root));
-    stages.set(def.id, (s = { track, scene, world, views }));
-  }
-  return s;
+  const track = new Track(def), scene = new Scene();
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine }[def.theme](scene, track);
+  const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
+  views.forEach((v) => scene.add(v.root));
+  return { track, scene, world, views };
+}
+/** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
+function discard(old: Scene): void {
+  old.traverse((o) => {
+    if (!(o instanceof Mesh || o instanceof Points)) return;
+    o.geometry.dispose();
+    for (const m of [o.material].flat() as Material[]) {
+      for (const v of Object.values(m)) if (v instanceof Texture) v.dispose();
+      m.dispose();
+    }
+  });
 }
 const load = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
 const save = (key: string, v: string): void => { try { localStorage.setItem(key, v); } catch { /* sem armazenamento */ } };
 let { track, scene, world, views } = stageFor(TRACKS.find((d) => d.id === load('wtarace.track')) ?? TRACKS[0]);
 let race = new Race(track);
+const names = race.cars.map((c) => c.name);
+
+// ---------- Campeonato ----------
+let cupMode = load('wtarace.mode') === 'cup';
+let champ = Championship.load(load('wtarace.cup'), names);
+const saveCup = () => save('wtarace.cup', champ.save());
 
 // ---------- Qualidade adaptável: muda só a resolução interna ----------
 const LEVELS = [0.5, 0.6, 0.75, 0.9, 1];
@@ -82,6 +95,7 @@ function setMode(m: Mode): void {
   hud.show('hud', m === 'race' || m === 'paused');
   hud.show('pause', m === 'paused');
   hud.show('results', m === 'results');
+  hud.show('champion', m === 'champion');
   const first = document.querySelector<HTMLElement>('.screen:not([hidden]) .primary');
   first?.focus();
 }
@@ -96,36 +110,79 @@ function newRace(demo: boolean): void {
 function startRace(): void {
   sound.start();
   newRace(false);
-  hud.message('Prepare-se!', 0.6, clockNow);
+  hud.message(cupMode ? `Corrida ${champ.round} de ${TRACKS.length}` : 'Prepare-se!', 0.6, clockNow);
   setMode('race');
 }
-function toMenu(): void { newRace(true); setMode('menu'); }
+function toMenu(): void { newRace(true); showTrack(); setMode('menu'); }
+/** Mostra o aviso, espera ele aparecer na tela e só então faz o trabalho pesado. */
+let busy = false;
+function loading(work: () => void): void {
+  if (busy) return;
+  busy = true;
+  $('loading').hidden = false;
+  requestAnimationFrame(() => setTimeout(() => {
+    try { work(); } finally { busy = false; $('loading').hidden = true; last = performance.now(); }
+  }));
+}
+/** Vai para a pista da vez do campeonato e larga. */
+function startRound(): void {
+  sound.start();
+  if (champ.track === track.def) startRace();
+  else loading(() => { setTrack(champ.track, false); startRace(); });
+}
+function newCup(): void { champ = new Championship(); saveCup(); startRound(); }
+function setCupMode(on: boolean): void {
+  cupMode = on;
+  save('wtarace.mode', on ? 'cup' : 'single');
+  if (!on) {
+    const chosen = TRACKS.find((d) => d.id === load('wtarace.track')) ?? TRACKS[0];
+    if (chosen !== track.def) { loading(() => { setTrack(chosen); setMode('menu'); }); return; }
+  }
+  showTrack();
+}
 function showTrack(): void {
   hud.setTrack(track);
+  $('modeSingle').setAttribute('aria-pressed', String(!cupMode));
+  $('modeCup').setAttribute('aria-pressed', String(cupMode));
+  hud.show('tracks', !cupMode);
+  hud.show('cup', cupMode);
+  hud.show('fresh', cupMode && champ.results.length > 0);
+  $('play').textContent = !cupMode ? 'Correr' : champ.results.length ? `Continuar: corrida ${champ.round} de ${TRACKS.length}` : 'Começar campeonato';
+  if (cupMode) {
+    $('trackName').textContent = 'Campeonato';
+    $('trackNote').textContent = '';
+    hud.cup('cup', champ, race.cars);
+  }
   for (const d of TRACKS) $('track-' + d.id).setAttribute('aria-pressed', String(d === track.def));
 }
-function setTrack(def: TrackDef): void {
+function setTrack(def: TrackDef, remember = true): void {
   if (def === track.def) return;
+  discard(scene);
   ({ track, scene, world, views } = stageFor(def));
-  save('wtarace.track', def.id);
+  if (remember) save('wtarace.track', def.id);
   // Pista nova, medição nova: a qualidade volta a se ajustar.
   ceiling = LEVELS.length - 1; patience = 4;
   floor = slow = frames = spent = good = before = 0;
-  showTrack();
   newRace(true);
+  showTrack();
 }
 function setGearMode(auto: boolean): void {
   autoGear = auto;
   $('gearAuto').setAttribute('aria-pressed', String(auto));
   $('gearManual').setAttribute('aria-pressed', String(!auto));
 }
-$('play').onclick = startRace;
-$('again').onclick = startRace;
+$('play').onclick = () => (cupMode ? startRound() : startRace());
+$('fresh').onclick = newCup;
+$('modeSingle').onclick = () => setCupMode(false);
+$('modeCup').onclick = () => setCupMode(true);
+$('again').onclick = () => { if (!cupMode) startRace(); else if (champ.done) showChampion(); else startRound(); };
+$('chAgain').onclick = newCup;
+$('chMenu').onclick = toMenu;
 $('restart').onclick = startRace;
 $('resume').onclick = () => setMode('race');
 $('quit').onclick = toMenu;
-$('back').onclick = toMenu;
-for (const d of TRACKS) $('track-' + d.id).onclick = () => setTrack(d);
+$('back').onclick = () => { if (cupMode && champ.done) showChampion(); else toMenu(); };
+for (const d of TRACKS) $('track-' + d.id).onclick = () => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); };
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
 
@@ -192,8 +249,32 @@ function showResults(): void {
     record = best;
     save(key, String(best));
   }
-  hud.results(race.ranking(), race.player, record, isRecord);
+  if (cupMode) {
+    // O resultado vale na hora: os rivais que faltam chegar são calculados à parte.
+    const order = race.outcome(), me = order.find((c) => c.isPlayer)!;
+    champ.add(order.map((c) => c.name));
+    saveCup();
+    hud.results(order, me, record, isRecord, true);
+    hud.cup('resCup', champ, order);
+    $('again').textContent = champ.done ? 'Ver o campeão' : `Próxima: ${champ.track.name}`;
+  } else {
+    hud.results(race.ranking(), race.player, record, isRecord);
+    $('again').textContent = 'Correr de novo';
+  }
+  hud.show('resCup', cupMode);
+  hud.show('back', !(cupMode && champ.done));
   setMode('results');
+}
+function showChampion(): void {
+  const table = champ.standings(names), place = table.findIndex((s) => s.name === race.player.name) + 1;
+  $('chTitle').textContent = place === 1 ? 'Você venceu o campeonato!' : `${table[0].name} venceu o campeonato`;
+  $('chNote').textContent = place === 1 ? `${table[0].total} pontos em ${TRACKS.length} corridas.` : `Você terminou em ${place}º, com ${table[place - 1].total} pontos.`;
+  hud.cup('ch', champ, race.cars);
+  // Acabou: o menu já oferece um campeonato novo.
+  champ = new Championship();
+  saveCup();
+  sound.tune(place === 1 ? [523, 659, 784, 1047, 784, 1047, 1319] : [523, 659, 784], 0.16);
+  setMode('champion');
 }
 
 // ---------- Câmera ----------
@@ -250,19 +331,18 @@ function hudTick(dt: number): void {
   if ((hudT += dt) < 0.125) return;
   hudT = 0;
   if (mode === 'race' || mode === 'paused') hud.update(race, clockNow);
-  if (mode === 'results') hud.standings(race.ranking(), race.player);
+  if (mode === 'results' && !cupMode) hud.standings(race.ranking(), race.player);
   if (!$('fps').hidden) {
     const i = renderer.info.render;
     $('fps').textContent = `${fps.toFixed(0)} FPS • ${canvas.width}x${canvas.height} • ${i.calls} desenhos • ${(i.triangles / 1000).toFixed(1)} mil triângulos`;
   }
 }
 
-showTrack();
 toMenu();
-$('loading').remove();
+$('loading').hidden = true;
 requestAnimationFrame(frame);
 
 // Apoio a testes no navegador (somente em desenvolvimento ou com ?teste).
 if (import.meta.env.DEV || location.search.includes('teste')) {
-  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get level() { return LEVELS[level]; }, renderer, camera, startRace, get scene() { return scene; }, get track() { return track; } } });
+  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get champ() { return champ; }, get level() { return LEVELS[level]; }, renderer, camera, startRace, get scene() { return scene; }, get track() { return track; } } });
 }

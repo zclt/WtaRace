@@ -8,7 +8,7 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="loading">Carregando a pista...</div>
+<div id="loading" role="status">Carregando a pista...</div>
 
 <div id="hud" hidden>
   <div id="race" class="plate">
@@ -32,7 +32,16 @@
   <h1>WTA Race<span id="trackName">Costa do Coqueiral</span></h1>
   <p>4 voltas contra 3 rivais. O tanque dura cerca de 3 voltas, então pare uma vez no BOX para abastecer.</p>
   <button id="play" class="primary">Correr</button>
-  <div class="buttons">Pista
+  <button id="fresh" hidden>Começar outro campeonato</button>
+  <div class="buttons">Modo
+    <button id="modeSingle" aria-pressed="true">Corrida</button>
+    <button id="modeCup" aria-pressed="false">Campeonato</button>
+  </div>
+  <div id="cup" hidden>
+    <p>Uma corrida em cada pista, valendo 10, 6, 4 e 2 pontos. Quem somar mais é o campeão.</p>
+    <table><thead id="cupHead"></thead><tbody id="cupBody"></tbody></table>
+  </div>
+  <div class="buttons" id="tracks">Pista
     <button id="track-litoral" aria-pressed="true">Costa do Coqueiral</button>
     <button id="track-cidade" aria-pressed="false">Cidade Lua Cheia</button>
     <button id="track-serra" aria-pressed="false">Serra da Aurora</button>
@@ -65,13 +74,27 @@
 <section id="results" class="screen" hidden>
   <h2 id="resTitle"></h2>
   <table>
-    <thead><tr><th></th><th>Piloto</th><th>Tempo</th><th>Melhor volta</th></tr></thead>
+    <thead><tr><th></th><th>Piloto</th><th>Tempo</th><th>Melhor volta</th><th id="resPts">Pontos</th></tr></thead>
     <tbody id="resBody"></tbody>
   </table>
   <p id="resRecord"></p>
+  <div id="resCup" hidden>
+    <h3>Classificação do campeonato</h3>
+    <table><thead id="resCupHead"></thead><tbody id="resCupBody"></tbody></table>
+  </div>
   <div class="buttons">
     <button id="again" class="primary">Correr de novo</button>
     <button id="back">Menu</button>
+  </div>
+</section>
+
+<section id="champion" class="screen" hidden>
+  <h2 id="chTitle"></h2>
+  <p id="chNote"></p>
+  <table><thead id="chHead"></thead><tbody id="chBody"></tbody></table>
+  <div class="buttons">
+    <button id="chAgain" class="primary">Novo campeonato</button>
+    <button id="chMenu">Menu</button>
   </div>
 </section>
 

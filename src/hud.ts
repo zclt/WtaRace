@@ -1,6 +1,7 @@
 // Painel da corrida e telas, em HTML. Só escreve quando o valor muda.
+import { POINTS, type Championship } from './championship.ts';
 import { LAPS, NITROS, type Car, type Race } from './sim.ts';
-import type { Track } from './track.ts';
+import { TRACKS, type Track } from './track.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 export const clock = (t: number): string => {
@@ -103,23 +104,24 @@ export class Hud {
     }
   }
 
-  results(order: Car[], player: Car, record: number, isRecord: boolean): void {
+  results(order: Car[], player: Car, record: number, isRecord: boolean, points = false): void {
     this.last.delete('standings');
-    this.standings(order, player);
+    this.show('resPts', points);
+    this.standings(order, player, points);
     const place = order.indexOf(player) + 1;
     $('resTitle').textContent = place === 1 ? 'Você venceu!' : `Você chegou em ${place}º`;
     $('resRecord').textContent = isRecord ? `Novo recorde de volta em ${this.track.def.name}: ${clock(record)}` : `Recorde de volta em ${this.track.def.name}: ${clock(record)}`;
   }
 
   /** Tabela final; os rivais que ainda correm entram conforme chegam. */
-  standings(order: Car[], player: Car): void {
+  standings(order: Car[], player: Car, points = false): void {
     const key = order.map((c) => c.name + c.finish + c.bestLap).join();
     if (this.last.get('standings') === key) return;
     this.last.set('standings', key);
     const rows = order.map((c, i) => {
       const tr = document.createElement('tr');
       if (c === player) tr.className = 'me';
-      for (const v of [`${i + 1}º`, c.name, c.finish ? clock(c.finish) : 'na pista', c.bestLap ? clock(c.bestLap) : '--']) {
+      for (const v of [`${i + 1}º`, c.name, c.finish ? clock(c.finish) : 'na pista', c.bestLap ? clock(c.bestLap) : '--', ...(points ? [`+${POINTS[i]}`] : [])]) {
         const td = document.createElement('td');
         td.textContent = v; tr.append(td);
       }
@@ -127,5 +129,25 @@ export class Hud {
       return tr;
     });
     $('resBody').replaceChildren(...rows);
+  }
+
+  /** Classificação do campeonato: uma coluna por pista e o total. */
+  cup(id: string, champ: Championship, cars: Car[]): void {
+    const line = (cell: 'td' | 'th', values: string[]) => {
+      const tr = document.createElement('tr');
+      for (const v of values) { const e = document.createElement(cell); e.textContent = v; tr.append(e); }
+      return tr;
+    };
+    const head = line('th', ['', 'Piloto', ...TRACKS.map((t) => t.name.split(' ')[0]), 'Total']);
+    if (!champ.done) head.children[champ.round + 1].className = 'next';
+    $(id + 'Head').replaceChildren(head);
+    $(id + 'Head').parentElement!.className = 'cup';
+    $(id + 'Body').replaceChildren(...champ.standings(cars.map((c) => c.name)).map((s, i) => {
+      const car = cars.find((c) => c.name === s.name)!;
+      const tr = line('td', [champ.results.length ? `${i + 1}º` : '', s.name, ...TRACKS.map((_, r) => String(s.races[r] ?? '–')), String(s.total)]);
+      if (car.isPlayer) tr.className = 'me';
+      (tr.children[1] as HTMLElement).style.borderLeft = `6px solid ${hex(car.color)}`;
+      return tr;
+    }));
   }
 }
