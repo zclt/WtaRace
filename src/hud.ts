@@ -78,6 +78,7 @@ export class Hud {
     this.style('fuel', 'background', p.fuel < 0.25 ? '#ff4a36' : p.fuel < 0.5 ? '#f2c230' : '#46d07f');
     this.set('nitro', '▰'.repeat(p.nitros) + '▱'.repeat(NITROS - p.nitros));
 
+    const rock = this.track.def.rocks?.find((r) => { const d = r.to - this.track.wrap(p.dist); return d > 0 && d < 230; });
     let hint = '';
     if (race.time > 0 && !p.finish) {
       if (p.refuel) hint = `Abastecendo ${Math.round(p.fuel * 100)}%  •  solte e aperte ↑ para sair antes`;
@@ -85,6 +86,7 @@ export class Hud {
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = 'Siga até a vaga verde';
       else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, depois da largada`;
       else if (p.slip > 0.3 && p.lapsDone === 0) hint = 'Neve! Corrija o volante com calma';
+      else if (p.lapsDone === 0 && rock) hint = `Pedras na pista! Passe pela ${rock.side > 0 ? 'esquerda' : 'direita'}`;
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = 'Suba a marcha (E)';
     }
     this.set('hint', hint);

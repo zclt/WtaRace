@@ -1,7 +1,8 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em três pistas: Costa do Coqueiral
-(litoral, de dia), Cidade Lua Cheia (cidade, à noite) e Serra da Aurora (montanhas geladas, ao amanhecer). A pista é escolhida no menu.
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em quatro pistas: Costa do Coqueiral
+(litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer) e
+Mina do Breu (mina abandonada, toda dentro da montanha). A pista é escolhida no menu.
 
 ## Jogar
 
@@ -24,6 +25,10 @@ de entrada e o carro para sozinho na vaga verde.
 Na Serra da Aurora há neve sobre o asfalto: nela o carro derrapa, freia menos e perde velocidade. Placas
 laranja avisam antes. Das 11 manchas, 4 cobrem a pista toda; das outras 7 dá para desviar.
 
+Na Mina do Breu, dois desmoronamentos fecham meia pista: o primeiro à esquerda, na reta da largada, e o segundo
+à direita, em um trecho escuro. Placas laranja mostram o lado livre. Quem bate de frente para e escorrega para o
+lado livre. Em cerca de 40% da volta não há luminárias, só os faróis.
+
 ## Desenvolver
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
@@ -37,6 +42,7 @@ laranja avisam antes. Das 11 manchas, 4 cobrem a pista toda; das outras 7 dá pa
 | `src/world.ts` | Cenário comum às pistas e o litoral |
 | `src/city.ts` | Cenário da cidade à noite |
 | `src/snow.ts` | Cenário das montanhas geladas |
+| `src/mine.ts` | Cenário da mina, luminárias e faróis |
 | `src/car.ts` | Modelo do carro |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PIT, SNOW, Track, TRACKS } from '../src/track.ts';
+import { MINE, PIT, SNOW, Track, TRACKS } from '../src/track.ts';
 import { LAPS, Race } from '../src/sim.ts';
 
 const track = new Track();
@@ -116,4 +116,47 @@ for (const def of TRACKS) test(def.name + ': a pessoa abastece no lado do box, e
     for (let i = 0; i < 900; i++) { if (!p.refuel) p.x = x; r.update(1 / 60); stopped ||= p.refuel; }
     assert.equal(stopped, x * side > 0);
   }
+});
+
+const rockTrack = new Track(MINE);
+for (const rock of MINE.rocks!) for (const x of [rock.side * 5, -rock.side * 3.8]) {
+  const blocked = x * rock.side > 0;
+  test(`pedras em ${rock.from} m: ${blocked ? 'param o carro, que escorrega para o lado livre e segue' : 'a metade livre passa sem perder velocidade'}`, () => {
+    const r = new Race(rockTrack), p = r.player;
+    r.cars.splice(0, 3); r.update(4);
+    p.dist = rock.from - 30; p.x = x; p.v = 50; p.gear = 4; r.controls.gas = true;
+    let slowest = 99, time = 0;
+    while (p.dist < rock.to + 10 && time < 15) {
+      const old = p.dist;
+      r.update(1 / 60); time += 1 / 60;
+      if (!blocked) p.x = x;
+      slowest = Math.min(slowest, p.v);
+      assert.ok(p.dist >= old - 0.01);
+      if (p.dist > rock.from - 1 && p.dist < rock.to) assert.ok(p.x * rock.side < 0, `dentro da pedra, x=${p.x}`);
+    }
+    console.log(`passou em ${time.toFixed(1)} s, mínima ${(slowest * 3.6).toFixed(0)} km/h`);
+    assert.ok(time < 6);
+    assert.ok(blocked ? slowest < 6 : slowest > 45);
+  });
+}
+
+test('pedras: os rivais desviam em todas as voltas', () => {
+  const r = new Race(rockTrack);
+  r.demo = true;
+  let hits = 0;
+  run(r, () => {
+    for (const c of r.cars) for (const k of MINE.rocks!) {
+      const s = rockTrack.wrap(c.dist);
+      if (s > k.from - 4 && s < k.to && c.v < 15) hits++;
+    }
+    return r.cars.every((c) => c.finish > 0);
+  });
+  assert.equal(hits, 0);
+});
+
+test('mina: há trechos com e sem luminárias, e as pedras ficam longe da largada e do box', () => {
+  const dark = MINE.dark!.reduce((a, [b, c]) => a + c - b, 0) / rockTrack.length;
+  assert.ok(dark > 0.3 && dark < 0.6);
+  assert.equal(MINE.rocks!.length, 2);
+  for (const k of MINE.rocks!) assert.ok(k.from > PIT.end + 60 && k.to < rockTrack.length - 100);
 });

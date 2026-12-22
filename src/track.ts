@@ -20,13 +20,17 @@ type XYZ = [number, number, number];
 export interface TrackDef {
   id: string;
   name: string;
-  theme: 'coast' | 'city' | 'snow';
+  theme: 'coast' | 'city' | 'snow' | 'mine';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
   note?: string;
   /** Neve sobre o asfalto. */
   snow?: SnowPatch[];
+  /** Desmoronamentos: pedras sólidas que fecham meia pista. */
+  rocks?: RockFall[];
+  /** Trechos sem luminárias, em metros a partir da largada. */
+  dark?: [number, number][];
   /** Ritmo dos rivais nesta pista em relação às outras (1 = igual). */
   rivalPace?: number;
   /** Lado do pit lane: 1 é a direita (padrão), -1 a esquerda. */
@@ -35,6 +39,10 @@ export interface TrackDef {
 
 /** Mancha de neve: trecho em metros a partir da largada, centro lateral e meia largura. */
 export interface SnowPatch { from: number; to: number; x: number; w: number; }
+/** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
+export interface RockFall { from: number; to: number; side: 1 | -1; }
+/** Quanto as pedras passam do centro da pista para o lado fechado. */
+export const ROCK_EDGE = 0.3;
 /** Quanto da força lateral sobra na neve. */
 export const SNOW_GRIP = 0.6;
 
@@ -112,7 +120,19 @@ export const SNOW: TrackDef = {
     { from: 2600, to: 2655, x: -4, w: 4.2 }, { from: 2790, to: 2845, x: 0, w: 11 },
   ],
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW];
+/** Toda dentro da montanha: desce por galerias até o salão mais fundo, a nordeste, e volta a subir. */
+export const MINE: TrackDef = {
+  id: 'mina', name: 'Mina do Breu', theme: 'mine',
+  note: 'Dois desmoronamentos fecham meia pista. As placas mostram o lado livre. Nos trechos escuros, só os faróis iluminam.',
+  points: streets([-250, 33, 330], [
+    [280, 33, 330, 70], [280, 29, 120, 60], [120, 26, 120, 45], [120, 22.5, -20, 45],
+    [300, 17, -60, 70], [300, 10, -300, 80], [60, 6, -330, 90], [-40, 9, -180, 60], [-180, 13, -300, 60],
+    [-340, 18, -260, 80], [-380, 24, -60, 90], [-220, 26, 60, 70], [-400, 29.5, 160, 55], [-400, 33, 330, 60],
+  ]),
+  rocks: [{ from: 372, to: 384, side: -1 }, { from: 1484, to: 1496, side: 1 }],
+  dark: [[560, 900], [1400, 1790], [2110, 2520]],
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE];
 
 const STEP = 2;
 
@@ -240,7 +260,7 @@ export class Terrain {
       }
       const d = Math.sqrt(best);
       let h = sy / sw - 1.9;
-      if (track.def.theme === 'city') { this.h[j * this.nx + i] = h; continue; }
+      if (track.def.theme === 'city' || track.def.theme === 'mine') { this.h[j * this.nx + i] = h; continue; }
       if (track.def.theme === 'snow') {
         // Montanhas com cristas agudas
         const ridge = 1 - Math.abs(Math.sin(x * 0.013 + 1.3 * Math.sin(z * 0.011))), bump = Math.sin(x * 0.05 + z * 0.031) * Math.sin(z * 0.047);

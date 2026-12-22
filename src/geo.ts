@@ -8,7 +8,9 @@ const WHITE: P = [1, 1, 1];
 /** Luz com cor própria no sol e na sombra (amanhecer). dir aponta para o sol. */
 export interface Light { dir: P; sun: P; shade: P; }
 /** Tom único que multiplica as cores, ou luz com direção. */
-export type Tone = P | Light;
+export type Tone = P | Light | Lamps;
+/** Luz em cada ponto do mundo (0 a 2). Vai em um atributo separado, para os faróis poderem somar. */
+export type Lamps = (p: P) => P;
 
 export const mix = (a: number, b: number, t: number): number => {
   const c = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t) << s;
@@ -22,10 +24,13 @@ export class Geo {
   private f: [number, number] = [0, -1];
   private readonly tone: P;
   private readonly glow: Light | null;
+  private readonly lamps: Lamps | null;
+  private lum: number[] = [];
 
   /** `tone` multiplica as cores iluminadas: branco de dia, azulado à noite. */
   constructor(tone: Tone = WHITE) {
-    this.glow = Array.isArray(tone) ? null : tone;
+    this.lamps = typeof tone === 'function' ? tone : null;
+    this.glow = Array.isArray(tone) || typeof tone === 'function' ? null : tone;
     this.tone = Array.isArray(tone) ? tone : WHITE;
   }
 
@@ -55,6 +60,7 @@ export class Geo {
     nx /= l; ny /= l; nz /= l;
     const s = lit ? 0.62 + 0.42 * Math.max(0, nx * SUN[0] + ny * SUN[1] + nz * SUN[2]) + 0.06 * ny : 1;
     this.pos.push(...a, ...(flip ? c : b), ...(flip ? b : c));
+    if (this.lamps) for (const p of [a, flip ? c : b, flip ? b : c]) this.lum.push(...(lit ? this.lamps(p) : WHITE));
     if (this.glow && lit) {
       const { dir, sun, shade } = this.glow, n = Math.max(0, nx * dir[0] + ny * dir[1] + nz * dir[2]), up = 0.94 + 0.06 * ny;
       const rgb = [0, 1, 2].map((q) => Math.min(1, (((color >> (16 - q * 8)) & 255) / 255) * (shade[q] * up + sun[q] * n)));
@@ -118,6 +124,12 @@ export class Geo {
     const c = new Uint8Array(this.col.length);
     for (let i = 0; i < c.length; i++) c[i] = Math.round(this.col[i] * 255);
     g.setAttribute('color', new BufferAttribute(c, 3, true));
+    if (this.lamps) {
+      const l = new Uint8Array(this.lum.length);
+      for (let i = 0; i < l.length; i++) l[i] = Math.min(255, Math.round(this.lum[i] * 127.5));
+      g.setAttribute('aLight', new BufferAttribute(l, 3, true));
+      this.lum = [];
+    }
     g.computeBoundingSphere();
     this.pos = []; this.col = [];
     return g;

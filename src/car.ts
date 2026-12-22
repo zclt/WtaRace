@@ -66,12 +66,13 @@ export class CarView {
   private readonly brake: Mesh;
   private readonly flame: Mesh;
   private readonly spray: Mesh | null = null;
+  private readonly skin: MeshBasicMaterial | null;
   private yaw = 0;
 
   private readonly night: boolean;
 
   constructor(color: number, theme: TrackDef['theme'] = 'coast') {
-    const night = theme === 'city', snow = theme === 'snow';
+    const mine = theme === 'mine', night = theme === 'city' || mine, snow = theme === 'snow';
     this.night = night;
     if (!brakeGeo) {
       const g = new Geo().place(0, 0, 0);
@@ -86,7 +87,9 @@ export class CarView {
     }
     this.brake = new Mesh(brakeGeo, red);
     this.flame = new Mesh(flameGeo!, paint);
-    this.root.add(new Mesh(body(color, night, snow), paint), this.brake, this.flame);
+    // Na mina cada carro tem a sua luz, que muda ao passar pelas luminárias.
+    this.skin = mine ? paint.clone() : null;
+    this.root.add(new Mesh(body(color, night, snow), this.skin ?? paint), this.brake, this.flame);
     if (night) {
       const light = new Mesh(beamGeo ??= headlights(), beam);
       light.renderOrder = 14;
@@ -99,6 +102,9 @@ export class CarView {
     this.root.rotation.order = 'YXZ';
     this.root.renderOrder = 0;
   }
+
+  /** Luz do lugar por onde o carro passa. */
+  tint([r, g, b]: [number, number, number]): void { this.skin?.color.setRGB(r, g, b); }
 
   update(car: Car, track: Track, time: number): void {
     const p = track.at(car.dist, sample), h = Math.hypot(p.tx, p.tz), r = this.root;

@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { PIT, PUSH, ROAD_HALF, CURB, SNOW_GRIP, STEER, Track, WALL } from './track.ts';
+import { PIT, PUSH, ROAD_HALF, ROCK_EDGE, CURB, SNOW_GRIP, STEER, Track, WALL } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -53,6 +53,9 @@ export interface Car {
   lane: number;
   pitLap: number;
 }
+
+/** Até onde o centro do carro chega ao lado das pedras. */
+const ROCK_X = ROCK_EDGE - CAR_WID / 2;
 
 export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift';
 
@@ -194,6 +197,14 @@ export class Race {
       target = p.x > 0 ? Math.min(target, lane) : Math.max(target, lane);
     }
 
+    // Desmoronamento: passa para a metade livre com antecedência.
+    let rockSide = 0;
+    for (const r of t.def.rocks ?? []) {
+      if (t.wrap(r.from - s) > 30 + c.v * 2.4 && (s < r.from || s > r.to + CAR_LEN)) continue;
+      rockSide = r.side;
+      target = rockSide > 0 ? Math.min(target, -3.8) : Math.max(target, 3.8);
+    }
+
     // Desvia de quem está logo à frente.
     if (Math.abs(target) < ROAD_HALF) {
       for (const o of this.cars) {
@@ -202,7 +213,7 @@ export class Race {
         target = o.x + (o.x > 0 ? -3.6 : 3.6);
         if (gap < 6.5 && Math.abs(o.x - c.x) < 2) vmax = Math.min(vmax, o.v);
       }
-      target = clamp(target, -5.4, 5.4);
+      target = clamp(target, rockSide < 0 ? 2.6 : -5.4, rockSide > 0 ? -2.6 : 5.4);
     }
 
     // Compensa o empurrão da curva e corrige até o alvo.
@@ -212,7 +223,7 @@ export class Race {
     this.ai.brake = c.v > vmax + 2.5;
 
     const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
-    if (straight && !wants && !snowAhead && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    if (straight && !wants && !snowAhead && !rockSide && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
     return this.ai;
   }
 
@@ -300,6 +311,7 @@ export class Race {
 
     const old = c.dist;
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
+    this.hitRocks(c, old, h);
     const L = t.length;
     if (c.dist >= L * (c.lapsDone + 1) && !c.finish) {
       // Instante exato em que cruzou a linha.
@@ -310,6 +322,27 @@ export class Race {
       c.lapsDone++;
       if (c.lapsDone === LAPS) c.finish = at;
       if (c.isPlayer) this.events.push(c.finish ? 'finish' : c.lapsDone === LAPS - 1 ? 'lastLap' : 'lap');
+    }
+  }
+
+  /** Pedras sólidas: de frente o carro para e escorrega para a metade livre; de lado, raspa. */
+  private hitRocks(c: Car, old: number, h: number): void {
+    for (const r of this.track.def.rocks ?? []) {
+      const s = this.track.wrap(old), face = r.from - CAR_LEN / 2, depth = r.side * c.x - ROCK_X;
+      const step = c.dist - old;
+      if (depth <= 0 || s + step < face || s > r.to + CAR_LEN / 2) continue;
+      const hard = c.v > 12;
+      if (s <= face + 0.5 && depth > 0.8) {
+        c.dist = old + Math.max(0, face - s);
+        c.v = Math.min(c.v, 4);
+        c.nitroT = 0;
+        c.x -= r.side * Math.min(depth, 7 * h);
+      } else {
+        if (c.vx * r.side > 1) c.v *= 0.9;
+        c.x -= r.side * depth;
+      }
+      c.vx = 0;
+      if (hard && c.isPlayer && c.bump <= 0) { c.bump = 0.35; this.events.push('bump'); }
     }
   }
 

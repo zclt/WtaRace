@@ -4,6 +4,7 @@ import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
 import { Race } from './sim.ts';
 import { City } from './city.ts';
+import { Mine } from './mine.ts';
 import { Snow } from './snow.ts';
 import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
 import { Coast, type World } from './world.ts';
@@ -31,7 +32,7 @@ function stageFor(def: TrackDef): Stage {
   let s = stages.get(def.id);
   if (!s) {
     const track = new Track(def), scene = new Scene();
-    const world = new { coast: Coast, city: City, snow: Snow }[def.theme](scene, track);
+    const world = new { coast: Coast, city: City, snow: Snow, mine: Mine }[def.theme](scene, track);
     const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
     views.forEach((v) => scene.add(v.root));
     stages.set(def.id, (s = { track, scene, world, views }));
@@ -215,7 +216,7 @@ function follow(dt: number): void {
     camera.updateProjectionMatrix();
   }
   world.sky.position.copy(camera.position);
-  world.update(p.dist, clockNow);
+  world.update(p.dist, clockNow, p.x);
 }
 
 // ---------- Laço principal ----------
@@ -234,7 +235,10 @@ function frame(now: number): void {
   if (mode === 'menu' && race.player.finish) newRace(true);
   if (mode === 'race' && finishedAt && race.time > finishedAt + 4) showResults();
 
-  race.cars.forEach((c, i) => views[i].update(c, track, clockNow));
+  race.cars.forEach((c, i) => {
+    views[i].update(c, track, clockNow);
+    if (world.shade) views[i].tint(world.shade(c.dist, c.x));
+  });
   follow(dt);
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;

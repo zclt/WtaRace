@@ -54,7 +54,11 @@ export abstract class World {
     if (mesh) this.spans.push({ mesh, from, to });
   }
   /** Chamado a cada quadro com a posição do carro na pista e o relógio do jogo. */
-  update(_dist: number, _time: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
+  update(_dist: number, _time: number, _x: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
+  /** Luz sobre um carro, onde ela muda ao longo da pista. */
+  shade?(dist: number, x: number): P;
+  /** Placas que brilham no escuro. */
+  protected get brightSigns(): boolean { return !!this.light; }
 
   protected add(geo: Geo, mat: MeshBasicMaterial, order: number, parent: Object3D = this.scene): Mesh | null {
     if (geo.empty) return null;
@@ -169,7 +173,7 @@ export abstract class World {
       const side = k > 0 ? -1 : 1;
       this.put(s, side * 14.4, (g) => {
         g.box(-0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666).box(0.9, 0, 0, 0.15, 1.2, 0.15, 0x666666);
-        g.box(0, 0.9, 0, 2.6, 1.5, 0.15, 0xf2c230, { lit: !this.light });
+        g.box(0, 0.9, 0, 2.6, 1.5, 0.15, 0xf2c230, { lit: !this.brightSigns });
         // Seta para dentro da curva. A frente da placa olha para a pista.
         const d = side > 0 ? -1 : 1, q = side;
         const dir = d * q * -1;
@@ -216,7 +220,7 @@ export abstract class World {
   }
 
   protected buildStart(): void {
-    const g = new Geo();
+    const g = typeof this.tone === 'function' ? new Geo(this.tone) : new Geo();
     for (let i = 0; i < 14; i++) for (let j = 0; j < 3; j++) {
       const s = j * 1, x = i - 7;
       g.quad(this.point(s, x, 0.04), this.point(s, x + 1, 0.04), this.point(s + 1, x + 1, 0.04), this.point(s + 1, x, 0.04),
