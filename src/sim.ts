@@ -10,6 +10,8 @@ const TANK_LAPS = 3.1;
 const GEAR_TOP = [18, 31, 44, 57, 70];
 const GEAR_ACC = [11, 8.6, 6.6, 5, 3.9];
 const DRAG = 0.0006;
+/** Motor dos rivais em relação ao da pessoa: aumente para deixar o jogo mais difícil. */
+const RIVAL_ENGINE = 1.06;
 const RESERVE_SPEED = 17;
 const PIT_SPEED = 22;
 const CAR_LEN = 4.3;
@@ -68,9 +70,9 @@ export class Race {
     this.track = track;
     const grid: [string, number, number, number, number, number][] = [
       // nome, cor, ritmo, faixa, volta do pit, posição no grid
-      ['Bia Maré', 0x19b5c9, 0.99, -3.2, 3, 0],
-      ['Téo Caju', 0xf2c230, 0.975, 3.2, 2, 1],
-      ['Nando Brisa', 0x8a4fd0, 0.96, 0, 3, 2],
+      ['Bia Maré', 0x19b5c9, 1.05, -3.2, 3, 0],
+      ['Téo Caju', 0xf2c230, 1.035, 3.2, 2, 1],
+      ['Nando Brisa', 0x8a4fd0, 1.02, 0, 3, 2],
       ['Você', 0xe8412f, 0.985, 2.6, 3, 3],
     ];
     for (const [name, color, skill, lane, pitLap, slot] of grid) {
@@ -159,7 +161,7 @@ export class Race {
 
     // Diferença de ritmo suave para manter a corrida disputada.
     let top = 70 * c.skill;
-    if (!c.isPlayer) top *= 1 + clamp((this.player.dist - c.dist) / 4000, -0.05, 0.04);
+    if (!c.isPlayer) top *= 1 + clamp((this.player.dist - c.dist) / 4000, -0.01, 0.04);
     if (c.finish) top = 40;
     vmax = Math.min(vmax, top);
 
@@ -234,7 +236,7 @@ export class Race {
     if (gas && (c.fuel > 0 || c.v < RESERVE_SPEED)) {
       const low = c.gear === 1 ? 1 : 0.3 + rpm;
       const curve = rpm < 0.7 ? Math.min(1, low) : rpm < 1 ? 1 - (rpm - 0.7) * 0.9 : Math.max(0, 0.73 - (rpm - 1) * 18);
-      a += GEAR_ACC[c.gear - 1] * curve;
+      a += GEAR_ACC[c.gear - 1] * curve * (c.isPlayer ? 1 : RIVAL_ENGINE);
       if (nitro) a += Math.max(0, 13 * (1 - c.v / 90));
     } else a -= 2.2;
     if (rpm > 1.05 && !nitro) a -= 7;
