@@ -1,8 +1,10 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em quatro pistas: Costa do Coqueiral
-(litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer) e
-Mina do Breu (mina abandonada, toda dentro da montanha). Há dois modos, escolhidos no menu:
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em oito pistas: Costa do Coqueiral
+(litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
+Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
+Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva) e Off Road (estrada de terra
+no Velho Oeste). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4 e 2 pontos. A classificação aparece
@@ -34,6 +36,16 @@ Na Mina do Breu, dois desmoronamentos fecham meia pista: o primeiro à esquerda,
 à direita, em um trecho escuro. Placas laranja mostram o lado livre. Quem bate de frente para e escorrega para o
 lado livre. Em cerca de 40% da volta não há luminárias, só os faróis.
 
+No Deserto Escaldante, a areia segura o carro: 3 trechos cobrem meia pista e 1 cobre a pista toda.
+
+Na Floresta Assustadora, fantasmas atravessam a pista no meio da volta. Quem bate em um deles perde quase metade
+da velocidade. Mais adiante há um túnel.
+
+O Infinito cruza sobre si mesmo: a primeira passagem vai por baixo da ponte, a segunda por cima. A chuva é só
+visual, o carro se comporta como no seco.
+
+No Off Road, dois trechos têm três poças cada. Nelas o carro desliza e perde velocidade.
+
 ## Desenvolver
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
@@ -48,7 +60,10 @@ lado livre. Em cerca de 40% da volta não há luminárias, só os faróis.
 | `src/world.ts` | Cenário comum às pistas e o litoral |
 | `src/city.ts` | Cenário da cidade à noite |
 | `src/snow.ts` | Cenário das montanhas geladas |
-| `src/mine.ts` | Cenário da mina, luminárias e faróis |
+| `src/mine.ts` | Cenário da mina |
+| `src/night.ts` | Luminárias e faróis das pistas escuras |
+| `src/desert.ts`, `src/forest.ts`, `src/rain.ts`, `src/west.ts` | Cenários do deserto, da floresta, do Infinito e do Off Road |
+| `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/car.ts` | Modelo do carro |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |

@@ -1,10 +1,11 @@
 // Cenário: montanhas geladas ao amanhecer. O sol baixo pinta de rosa as encostas e deixa a sombra azulada.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, Fog, Mesh, MeshBasicMaterial, PlaneGeometry, Points, Scene, ShaderMaterial, Vector3,
+  AdditiveBlending, CanvasTexture, Fog, Mesh, MeshBasicMaterial, PlaneGeometry, Scene,
 } from 'three';
 import { canvas, onSky } from './city.ts';
 import { Geo, mix, type Light } from './geo.ts';
-import { CURB, PIT, snowEdges, Terrain, Track } from './track.ts';
+import { PIT, Terrain, Track } from './track.ts';
+import { Drift } from './weather.ts';
 import { rng, World, type P } from './world.ts';
 
 const HORIZON = 0xf4c3b0;
@@ -26,7 +27,7 @@ function sunTexture(): CanvasTexture {
 export class Snow extends World {
   protected override readonly asphalt: [number, number] = [0x555a70, 0x5f647b];
   protected override readonly block = 200;
-  private flakes!: ShaderMaterial;
+  private readonly flakes: Drift;
 
   constructor(scene: Scene, track: Track) {
     super(scene, track, HORIZON, DAWN);
@@ -34,25 +35,19 @@ export class Snow extends World {
     this.buildSky();
     this.buildTerrain();
     this.buildRoad();
-    this.buildPatches();
+    this.buildPatches(0xffffff, 0xc4d0f0, 0xffffff, this.floco);
     this.buildScenery();
     this.buildStart();
-    this.buildFlakes();
+    this.flakes = new Drift(scene, { n: 700, vel: [1.6, -3, 0.9], fall: 1.5, wobble: 1, size: [0.07, 0.05], color: 0xffffff });
   }
 
   protected sides(_: number, band: number): [number, number] {
     return band ? [SNOW, SNOW] : [0xeff2fc, 0xeaeefa];
   }
 
-  /** O que já sumiu na névoa não é desenhado; o vídeo integrado sente cada malha a mais. */
   override update(_dist: number, time: number): void {
-    const eye = this.sky.position;
-    for (const { mesh } of this.spans) {
-      const b = mesh.geometry.boundingSphere!;
-      mesh.visible = b.center.distanceTo(eye) < FOG_END + b.radius;
-    }
-    this.flakes.uniforms.uTime.value = time;
-    (this.flakes.uniforms.uEye.value as Vector3).copy(eye);
+    this.hideFar(FOG_END);
+    this.flakes.update(time, this.sky.position);
   }
 
   private buildSky(): void {
@@ -108,35 +103,11 @@ export class Snow extends World {
     }
   }
 
-  /** Neve sobre o asfalto: as mesmas bordas que a física usa. */
-  private buildPatches(): void {
-    const t = this.track, ds = t.length / Math.round(t.length / 4), rnd = rng(8), g = new Geo(this.tone);
-    for (const p of t.def.snow ?? []) {
-      const rows: number[] = [p.from + 0.05];
-      for (let s = Math.ceil(p.from / ds) * ds; s < p.to; s += ds) if (s > p.from + 0.3) rows.push(s);
-      rows.push(p.to - 0.05);
-      for (let r = 0; r + 1 < rows.length; r++) {
-        const s = rows[r], e = rows[r + 1], [a, b] = snowEdges(p, s)!, [A, B] = snowEdges(p, e)!, N = 4;
-        for (let q = 0; q < N; q++) {
-          const x = (k: number) => a + ((b - a) * k) / N, X = (k: number) => A + ((B - A) * k) / N;
-          g.quad(this.point(s, x(q), 0.06), this.point(s, x(q + 1), 0.06), this.point(e, X(q + 1), 0.06), this.point(e, X(q), 0.06),
-            mix(0xffffff, 0xc4d0f0, rnd() * 0.5), [0, -900, 0]);
-        }
-        // Montinhos nas bordas, para a mancha aparecer de longe
-        for (const [x, side] of [[a, 1], [b, -1]]) {
-          if (Math.abs(x) >= CURB || b - a < 2) continue;
-          const [px, py, pz] = this.point(s, x + side * 0.4);
-          g.place(px, py, pz, rnd() - 0.5, 1).box(0, 0, 0, 1 + rnd(), 0.16 + rnd() * 0.14, 1.6 + rnd() * 1.6, 0xffffff, { tw: 0.4, td: 0.8 });
-        }
-      }
-      for (const side of [-1, 1]) this.put(p.from - 75, side * 13.2, (q) => {
-        q.box(0, 0, 0, 0.16, 1.5, 0.16, 0x666a7c).box(0, 1.3, 0, 2.2, 2.1, 0.14, 0xff8a1f, { lit: false });
-        // Floco de neve
-        q.box(0, 1.55, 0.1, 0.2, 1.6, 0.08, 0xffffff, { lit: false });
-        for (const d of [-1, 1]) q.box(-d * 0.62, 1.95, 0.1, 0.22, 0.8, 0.08, 0xffffff, { tx: d * 1.24, lit: false });
-      });
-    }
-    this.add(g, this.solid, 1);
+  private floco(q: Geo): void {
+    q.box(0, 0, 0, 0.16, 1.5, 0.16, 0x666a7c).box(0, 1.3, 0, 2.2, 2.1, 0.14, 0xff8a1f, { lit: false });
+    // Floco de neve
+    q.box(0, 1.55, 0.1, 0.2, 1.6, 0.08, 0xffffff, { lit: false });
+    for (const d of [-1, 1]) q.box(-d * 0.62, 1.95, 0.1, 0.22, 0.8, 0.08, 0xffffff, { tx: d * 1.24, lit: false });
   }
 
   private buildScenery(): void {
@@ -193,31 +164,5 @@ export class Snow extends World {
     let top = 0;
     for (let i = 0; i < t.n; i++) if (t.py[i] > t.py[top]) top = i;
     this.gantry(top * t.ds, -13.2, 13.2, 8, 'PASSO DA AURORA', '#1f4f8a', '#ffffff', 13);
-  }
-
-  /** Neve caindo: uma caixa de flocos que se repete em volta da câmera, toda calculada no vídeo. */
-  private buildFlakes(): void {
-    const n = 700, pos = new Float32Array(n * 3), rnd = rng(4);
-    for (let i = 0; i < pos.length; i++) pos[i] = rnd();
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pos, 3));
-    this.flakes = new ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uEye: { value: new Vector3() }, uSize: { value: 540 }, uColor: { value: new Color(0xffffff) } },
-      vertexShader: `uniform float uTime, uSize; uniform vec3 uEye;
-        void main() {
-          vec3 box = vec3(64., 30., 64.), p = position * box;
-          p += vec3(uTime * 1.6 + sin(uTime + position.y * 30.), -uTime * (3. + position.x * 1.5), uTime * .9);
-          p = mod(p - uEye, box) - box * .5;
-          vec4 v = viewMatrix * vec4(p + uEye, 1.);
-          gl_Position = projectionMatrix * v;
-          gl_PointSize = clamp(uSize * (.07 + .05 * position.z) / max(1., -v.z), 1., uSize * .009);
-        }`,
-      fragmentShader: 'uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.); }',
-    });
-    const m = new Points(g, this.flakes);
-    m.frustumCulled = false;
-    m.renderOrder = 13;
-    m.onBeforeRender = (r) => { this.flakes.uniforms.uSize.value = r.domElement.height; };
-    this.scene.add(m);
   }
 }

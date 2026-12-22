@@ -86,7 +86,9 @@ export class Hud {
       else if (p.fuel <= 0) hint = 'Sem combustível! Vá devagar até o BOX';
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = 'Siga até a vaga verde';
       else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, depois da largada`;
-      else if (p.slip > 0.3 && p.lapsDone === 0) hint = 'Neve! Corrija o volante com calma';
+      else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma' }[this.track.def.surface ?? 'snow'];
+      else if (p.haunt > 0) hint = 'Um fantasma atravessou o carro!';
+      else if (p.lapsDone === 0 && this.track.def.ghosts && this.track.wrap(this.track.def.ghosts[0].s - this.track.wrap(p.dist)) < 220) hint = 'Fantasmas na pista! Desvie deles';
       else if (p.lapsDone === 0 && rock) hint = `Pedras na pista! Passe pela ${rock.side > 0 ? 'esquerda' : 'direita'}`;
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = 'Suba a marcha (E)';
     }
@@ -138,7 +140,7 @@ export class Hud {
       for (const v of values) { const e = document.createElement(cell); e.textContent = v; tr.append(e); }
       return tr;
     };
-    const head = line('th', ['', 'Piloto', ...TRACKS.map((t) => t.name.split(' ')[0]), 'Total']);
+    const head = line('th', ['', 'Piloto', ...TRACKS.map((t) => t.short ?? t.name.split(' ')[0]), 'Total']);
     if (!champ.done) head.children[champ.round + 1].className = 'next';
     $(id + 'Head').replaceChildren(head);
     $(id + 'Head').parentElement!.className = 'cup';

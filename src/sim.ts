@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { PIT, PUSH, ROAD_HALF, ROCK_EDGE, CURB, SNOW_GRIP, STEER, Track, WALL } from './track.ts';
+import { PIT, PUSH, ROAD_HALF, ROCK_EDGE, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -33,9 +33,9 @@ export interface Car {
   nitroT: number;
   braking: boolean;
   offroad: boolean;
-  /** Neve sob os pneus, de 0 a 1. */
+  /** Neve, areia ou água sob os pneus, de 0 a 1. */
   slip: number;
-  /** Velocidade lateral, que na neve demora a obedecer ao volante. */
+  /** Velocidade lateral, que na mancha demora a obedecer ao volante. */
   vx: number;
   /** Traseira escapando (radianos), para o desenho. */
   skid: number;
@@ -48,6 +48,8 @@ export interface Car {
   bestLap: number;
   lapsDone: number;
   bump: number;
+  /** Tempo até poder levar outro susto de fantasma. */
+  haunt: number;
   // rivais
   skill: number;
   lane: number;
@@ -57,7 +59,7 @@ export interface Car {
 /** Até onde o centro do carro chega ao lado das pedras. */
 const ROCK_X = ROCK_EDGE - CAR_WID / 2;
 
-export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift';
+export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -90,7 +92,7 @@ export class Race {
       this.cars.push({
         name, color, skill, lane, pitLap, isPlayer: slot === 3,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0,
       });
     }
     this.player = this.cars[3];
@@ -194,15 +196,16 @@ export class Race {
     } else if (c.served && s < PIT.end - 40) target = pitLane;
 
     // Mancha que cobre só um lado: passa pelo asfalto livre. Às vezes o piloto não vê a tempo.
-    const patches = t.def.snow ?? [];
-    let snowAhead = false;
+    const patches = t.def.patches ?? [];
+    let patchAhead = false;
     for (let n = 0; n < patches.length; n++) {
       const p = patches[n], ahead = t.wrap(p.from - s);
       if (ahead > 25 + c.v * 1.3 && (s < p.from || s > p.to)) continue;
-      snowAhead = true;
-      if (p.x === 0 || target === pitLane || (n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) continue;
+      patchAhead = true;
+      if (p.x === 0 || target === pitLane || (n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) break;
       const lane = p.x - Math.sign(p.x) * (p.w + 1.9);
       target = p.x > 0 ? Math.min(target, lane) : Math.max(target, lane);
+      break; // uma mancha de cada vez: a seguinte pode pedir o outro lado
     }
 
     // Desmoronamento: passa para a metade livre com antecedência.
@@ -211,6 +214,21 @@ export class Race {
       if (t.wrap(r.from - s) > 30 + c.v * 2.4 && (s < r.from || s > r.to + CAR_LEN)) continue;
       rockSide = r.side;
       target = rockSide > 0 ? Math.min(target, -3.8) : Math.max(target, 3.8);
+    }
+
+    // Fantasma: mira atrás de quem atravessa. Às vezes o piloto se distrai.
+    const ghosts = t.def.ghosts ?? [];
+    for (let n = 0; n < ghosts.length; n++) {
+      const ahead = t.wrap(ghosts[n].s - s);
+      if (ahead > 10 + c.v * 1.2) continue;
+      patchAhead = true;
+      if ((n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) break;
+      const g = ghostAt(ghosts[n], this.time + ahead / Math.max(10, c.v));
+      if (Math.abs(g.x - target) < 3.4) {
+        target = g.x - g.dir * 3.8;
+        if (Math.abs(target) > 5.4) target = g.x + g.dir * 3.8;
+      }
+      break;
     }
 
     // Desvia de quem está logo à frente.
@@ -231,13 +249,14 @@ export class Race {
     this.ai.brake = c.v > vmax + 2.5;
 
     const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
-    if (straight && !wants && !snowAhead && !rockSide && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    if (straight && !wants && !patchAhead && !rockSide && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
     return this.ai;
   }
 
   private move(c: Car, ctl: Controls, autoGear: boolean, h: number): void {
     const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist);
     c.bump = Math.max(0, c.bump - h);
+    c.haunt = Math.max(0, c.haunt - h);
     const pit = this.inPit(c);
     if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
 
@@ -270,11 +289,11 @@ export class Race {
       else if (c.gear > 1 && c.v < GEAR_TOP[c.gear - 2] * 0.78) c.gear--;
     }
 
-    // Neve: entra rápido, com um tranco para o lado, e os pneus demoram um pouco a limpar.
-    const snow = !pit && t.snowAt(s, c.x);
-    if (snow && c.slip === 0) c.vx += (c.steer > 0.1 ? 1 : c.steer < -0.1 ? -1 : c.x > 0 ? -1 : 1) * 3 * Math.min(1, c.v / 45);
-    c.slip += ((snow ? 1 : 0) - c.slip) * Math.min(1, h * (snow ? 9 : 3.5));
-    if (!snow && c.slip < 0.04) c.slip = 0;
+    // Mancha: entra rápido, com um tranco para o lado, e os pneus demoram um pouco a limpar.
+    const on = !pit && t.patchAt(s, c.x), feel = t.feel;
+    if (on && c.slip === 0) c.vx += (c.steer > 0.1 ? 1 : c.steer < -0.1 ? -1 : c.x > 0 ? -1 : 1) * feel.jolt * Math.min(1, c.v / 45);
+    c.slip += ((on ? 1 : 0) - c.slip) * Math.min(1, h * (on ? 9 : 3.5));
+    if (!on && c.slip < 0.04) c.slip = 0;
 
     const rpm = c.v / GEAR_TOP[c.gear - 1];
     let a = -DRAG * c.v * c.v;
@@ -286,7 +305,7 @@ export class Race {
     } else a -= 2.2;
     if (rpm > 1.05 && !nitro) a -= 7;
     if (ctl.brake) a -= 22 * (1 - 0.5 * c.slip);
-    if (c.v > 12) a -= c.slip * (2 + (c.v - 12) * 0.13);
+    if (c.v > 12) a -= c.slip * (feel.drag[0] + (c.v - 12) * feel.drag[1]);
 
     c.offroad = !pit && Math.abs(c.x) > CURB;
     if (c.offroad && c.v > 20) a -= 6 + (c.v - 20) * 0.45;
@@ -303,12 +322,12 @@ export class Race {
 
     c.steer += (clamp(ctl.steer, -1, 1) - c.steer) * Math.min(1, h * 9);
     const grip = Math.min(1, c.v / 16);
-    const want = c.steer * STEER * grip * (1 - (1 - SNOW_GRIP) * c.slip) - PUSH * k * c.v * c.v;
+    const want = c.steer * STEER * grip * (1 - (1 - feel.grip) * c.slip) - PUSH * k * c.v * c.v;
     if (c.slip > 0) {
       // A traseira balança e o carro continua escorregando para onde já ia.
       const sway = Math.sin(this.time * 3.4 + c.lane) * Math.min(1, c.v / 45);
-      c.vx += (want + sway * 4 * c.slip - c.vx) * Math.min(1, (h * 2.6) / c.slip);
-      c.skid = c.slip * clamp((want - c.vx) * 0.045 + sway * 0.16, -0.5, 0.5);
+      c.vx += (want + sway * feel.sway * c.slip - c.vx) * Math.min(1, (h * 2.6) / c.slip);
+      c.skid = c.slip * clamp((want - c.vx) * 0.045 + sway * 0.04 * feel.sway, -0.5, 0.5);
     } else { c.vx = want; c.skid = 0; }
     c.x += c.vx * h;
     if (Math.abs(c.x) > WALL) {
@@ -320,6 +339,7 @@ export class Race {
     const old = c.dist;
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
     this.hitRocks(c, old, h);
+    this.hitGhosts(c);
     const L = t.length;
     if (c.dist >= L * (c.lapsDone + 1) && !c.finish) {
       // Instante exato em que cruzou a linha.
@@ -351,6 +371,20 @@ export class Race {
       }
       c.vx = 0;
       if (hard && c.isPlayer && c.bump <= 0) { c.bump = 0.35; this.events.push('bump'); }
+    }
+  }
+
+  /** Fantasma: o carro passa através dele, mas perde quase metade da velocidade. */
+  private hitGhosts(c: Car): void {
+    if (c.haunt > 0 || c.finish) return;
+    for (const g of this.track.def.ghosts ?? []) {
+      let gap = this.track.wrap(c.dist) - g.s;
+      gap -= Math.round(gap / this.track.length) * this.track.length;
+      if (Math.abs(gap) > CAR_LEN / 2 + 0.7 || Math.abs(c.x - ghostAt(g, this.time).x) > CAR_WID / 2 + 0.7) continue;
+      c.v *= 0.55;
+      c.haunt = 1.5;
+      if (c.isPlayer) this.events.push('ghost');
+      return;
     }
   }
 

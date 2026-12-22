@@ -20,13 +20,22 @@ type XYZ = [number, number, number];
 export interface TrackDef {
   id: string;
   name: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine';
+  /** Nome curto, para a tabela do campeonato. */
+  short?: string;
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
   note?: string;
-  /** Neve sobre o asfalto. */
-  snow?: SnowPatch[];
+  /** Manchas sobre a pista, todas do mesmo piso. */
+  patches?: Patch[];
+  surface?: Surface;
+  /** Fantasmas que atravessam a pista de um lado para o outro. */
+  ghosts?: Ghost[];
+  /** Túnel que atravessa um morro. */
+  tunnel?: [number, number];
+  /** Trecho em ponte, que passa por cima de outro trecho. */
+  bridge?: [number, number];
   /** Desmoronamentos: pedras sólidas que fecham meia pista. */
   rocks?: RockFall[];
   /** Trechos sem luminárias, em metros a partir da largada. */
@@ -37,17 +46,36 @@ export interface TrackDef {
   pitSide?: 1 | -1;
 }
 
-/** Mancha de neve: trecho em metros a partir da largada, centro lateral e meia largura. */
-export interface SnowPatch { from: number; to: number; x: number; w: number; }
+/** Mancha: trecho em metros a partir da largada, centro lateral e meia largura. */
+export interface Patch { from: number; to: number; x: number; w: number; }
 /** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
 export interface RockFall { from: number; to: number; side: 1 | -1; }
 /** Quanto as pedras passam do centro da pista para o lado fechado. */
 export const ROCK_EDGE = 0.3;
-/** Quanto da força lateral sobra na neve. */
-export const SNOW_GRIP = 0.6;
+/** Como cada piso muda o carro. */
+export interface Feel {
+  /** Quanto da força lateral sobra. */ grip: number;
+  /** Tranco lateral na entrada. */ jolt: number;
+  /** Quanto a traseira balança. */ sway: number;
+  /** Freio extra: fixo e por m/s acima de 12. */ drag: [number, number];
+}
+export const SURFACES = {
+  snow: { grip: 0.6, jolt: 3, sway: 4, drag: [2, 0.13] },
+  sand: { grip: 0.86, jolt: 0.6, sway: 1.2, drag: [4, 0.24] },
+  water: { grip: 0.5, jolt: 3.4, sway: 5, drag: [3, 0.18] },
+} satisfies Record<string, Feel>;
+export type Surface = keyof typeof SURFACES;
+
+/** Vai e volta entre as duas margens. period em segundos; phase de 0 a 1. */
+export interface Ghost { s: number; period: number; phase: number; }
+/** Posição lateral do fantasma e o sentido em que anda. */
+export function ghostAt(g: Ghost, time: number): { x: number; dir: 1 | -1 } {
+  const u = (((time / g.period + g.phase) % 1) + 1) % 1;
+  return { x: 14 * (1 - 4 * Math.abs(u - 0.5)), dir: u < 0.5 ? 1 : -1 };
+}
 
 /** Bordas esquerda e direita da mancha em s, ou null fora dela. Desenho e física usam a mesma forma. */
-export function snowEdges(p: SnowPatch, s: number): [number, number] | null {
+export function patchEdges(p: Patch, s: number): [number, number] | null {
   if (s < p.from || s > p.to) return null;
   const end = Math.min(1, Math.min(s - p.from, p.to - s) / 9), w = p.w * Math.sqrt(end);
   return [Math.max(-CURB, p.x - w + 0.5 * Math.sin(s * 0.45)), Math.min(CURB, p.x + w + 0.5 * Math.sin(s * 0.37 + 2))];
@@ -113,7 +141,8 @@ export const SNOW: TrackDef = {
     [-130, 19, -270], [-210, 13, -345], [-315, 12, -355], [-405, 13, -310], [-430, 14, -235],
   ],
   // Centro 0 cobre a pista toda; ±4 deixa livre o outro lado.
-  snow: [
+  surface: 'snow',
+  patches: [
     { from: 360, to: 415, x: 4, w: 4.2 }, { from: 610, to: 665, x: 0, w: 11 }, { from: 850, to: 900, x: -4, w: 4.2 },
     { from: 1115, to: 1170, x: 4, w: 4.2 }, { from: 1345, to: 1400, x: 0, w: 11 }, { from: 1700, to: 1760, x: 4, w: 4.2 },
     { from: 1890, to: 1940, x: 0, w: 11 }, { from: 2060, to: 2110, x: -4, w: 4.2 }, { from: 2325, to: 2380, x: 4, w: 4.2 },
@@ -132,7 +161,56 @@ export const MINE: TrackDef = {
   rocks: [{ from: 372, to: 384, side: -1 }, { from: 1484, to: 1496, side: 1 }],
   dark: [[560, 900], [1400, 1790], [2110, 2520]],
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE];
+/** Quatro retas longas entre dunas, com areia soprada sobre o asfalto. */
+export const DESERT: TrackDef = {
+  id: 'deserto', name: 'Deserto Escaldante', short: 'Deserto', theme: 'desert', rivalPace: 0.99, surface: 'sand',
+  note: 'Retas para acelerar tudo. A areia segura o carro: em 3 pontos ela cobre meia pista e dá para desviar; em 1 ponto cobre a pista toda.',
+  points: streets([330, 10, 250], [
+    [330, 14, -510, 100], [-470, 18, -510, 100], [-470, 12, -140, 95], [90, 9, 70, 110], [70, 10, 480, 85], [330, 10, 480, 85],
+  ]),
+  patches: [
+    { from: 470, to: 530, x: 4, w: 4.2 }, { from: 1180, to: 1240, x: -4, w: 4.2 }, { from: 1660, to: 1712, x: 0, w: 11 }, { from: 2120, to: 2180, x: 4, w: 4.2 },
+  ],
+};
+/** Sinuosa entre as árvores; os fantasmas ficam no meio da volta, e o túnel atravessa o morro no fim. */
+export const FOREST: TrackDef = {
+  id: 'floresta', name: 'Floresta Assustadora', short: 'Floresta', theme: 'forest',
+  note: 'Noite sem lua. No meio da volta, fantasmas atravessam a pista: quem bate em um deles perde velocidade. Depois vem o túnel.',
+  points: streets([280, 10, 300], [
+    [280, 12, -110, 70], [120, 16, -110, 45], [120, 20, -290, 50], [-40, 24, -430, 60], [-230, 26, -330, 60], [-430, 28, -430, 60],
+    [-450, 22, -130, 80], [-250, 20, -20, 60], [-410, 18, 180, 65], [-330, 14, 430, 85], [280, 10, 430, 70],
+  ]),
+  ghosts: [
+    { s: 1385, period: 11, phase: 0.1 }, { s: 1420, period: 12.5, phase: 0.55 }, { s: 1455, period: 10.5, phase: 0.85 },
+    { s: 1490, period: 12, phase: 0.3 }, { s: 1525, period: 11.5, phase: 0.7 }, { s: 1562, period: 10, phase: 0.05 },
+    { s: 1600, period: 12, phase: 0.45 }, { s: 1640, period: 11, phase: 0.92 }, { s: 1680, period: 10.5, phase: 0.6 },
+  ],
+  tunnel: [2370, 2640],
+};
+/** Um 8: a primeira passagem pelo meio vai por baixo, a segunda volta por cima, na ponte. */
+export const INFINITY: TrackDef = {
+  id: 'infinito', name: 'O Infinito', short: 'Infinito', theme: 'rain',
+  note: 'Pista em forma de 8, debaixo de chuva. No meio, você passa por baixo da ponte e depois volta por cima dela.',
+  points: streets([60, 12, -410], [
+    [-380, 12, -410, 90], [-400, 7, -190, 110], [220, 7, 190, 110], [200, 10, 410, 95], [-380, 14, 410, 95], [-400, 17.5, 190, 110], [220, 17.5, -190, 110], [200, 13, -410, 90],
+  ]),
+  bridge: [2585, 2681],
+};
+/** Estrada de terra entre a vila e as mesetas, com dois trechos de poças. */
+export const WEST: TrackDef = {
+  id: 'offroad', name: 'Off Road', short: 'Off Road', theme: 'west', surface: 'water',
+  note: 'Estrada de terra no Velho Oeste, com muita poeira e tempestade chegando. Em 2 trechos há poças: o carro desliza e perde velocidade.',
+  points: streets([-420, 10, 150], [
+    [-420, 12, -400, 90], [-200, 16, -430, 80], [-130, 20, -250, 70], [30, 22, -180, 60], [110, 17, -400, 70], [320, 14, -400, 90], [320, 21, -60, 80], [120, 25, 40, 70],
+    [260, 18, 220, 70], [200, 12, 425, 80], [-60, 10, 380, 70], [-180, 13, 250, 60], [-300, 11, 430, 60], [-420, 10, 430, 55],
+  ]),
+  // Dois trechos com três poças cada; a do meio do segundo cobre a estrada toda.
+  patches: [
+    { from: 1560, to: 1590, x: 4, w: 4.2 }, { from: 1622, to: 1652, x: -4, w: 4.2 }, { from: 1686, to: 1718, x: 4, w: 4.2 },
+    { from: 2465, to: 2495, x: -4, w: 4.2 }, { from: 2528, to: 2550, x: 0, w: 11 }, { from: 2582, to: 2612, x: 4, w: 4.2 },
+  ],
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST];
 
 const STEP = 2;
 
@@ -151,10 +229,12 @@ export class Track {
 
   readonly def: TrackDef;
   readonly pitSide: 1 | -1;
+  readonly feel: Feel;
 
   constructor(def: TrackDef = COAST) {
     this.def = def;
     this.pitSide = def.pitSide ?? 1;
+    this.feel = SURFACES[def.surface ?? 'snow'];
     const curve = new CatmullRomCurve3(def.points.map((p) => new Vector3(...p)), true, 'centripetal');
     curve.arcLengthDivisions = 3000;
     this.length = curve.getLength();
@@ -188,8 +268,8 @@ export class Track {
       this.k[i] = sum / (2 * w + 1);
     }
     for (let i = 0; i < n; i++) {
-      // Curva quase toda coberta de neve pede entrada mais lenta.
-      const grip = [-5, 0, 5].filter((x) => this.snowAt(i * this.ds, x)).length > 1 ? SNOW_GRIP : 1;
+      // Curva quase toda coberta pede entrada mais lenta.
+      const grip = [-5, 0, 5].filter((x) => this.patchAt(i * this.ds, x)).length > 1 ? this.feel.grip : 1;
       this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86 * grip) / (PUSH * Math.max(1e-5, Math.abs(this.k[i])))));
     }
     // Duas passagens de trás para frente, frenando a 14 m/s².
@@ -204,13 +284,19 @@ export class Track {
     return m < 0 ? m + this.length : m;
   }
 
-  /** Há neve sobre o asfalto neste ponto? */
-  snowAt(s: number, x: number): boolean {
-    for (const p of this.def.snow ?? []) {
-      const e = snowEdges(p, s);
+  /** Há mancha sobre a pista neste ponto? */
+  patchAt(s: number, x: number): boolean {
+    for (const p of this.def.patches ?? []) {
+      const e = patchEdges(p, s);
       if (e) return x > e[0] && x < e[1];
     }
     return false;
+  }
+
+  /** Este ponto fica sobre a ponte? */
+  onBridge(s: number): boolean {
+    const b = this.def.bridge;
+    return !!b && s >= b[0] && s <= b[1];
   }
 
   index(s: number): number {
@@ -239,6 +325,9 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** Baixada do oásis, no deserto. */
+export const OASIS = { x: 205, z: 255, r: 42, stretch: 1.35 };
+
 /** Terreno em grade, que acompanha a altura da pista. No litoral tem morros e desce para o mar a leste. */
 export class Terrain {
   static readonly CELL = 14;
@@ -253,6 +342,7 @@ export class Terrain {
       const x = Terrain.MIN_X + i * Terrain.CELL, z = Terrain.MIN_Z + j * Terrain.CELL;
       let sw = 0, sy = 0, best = Infinity;
       for (let t = 0; t < track.n; t += every) {
+        if (track.onBridge(t * track.ds)) continue; // sob a ponte vale a altura de quem passa embaixo
         const dx = track.px[t] - x, dz = track.pz[t] - z, d2 = dx * dx + dz * dz;
         if (d2 < best) best = d2;
         const w = 1 / (d2 + 20) ** 2;
@@ -265,6 +355,34 @@ export class Terrain {
         // Montanhas com cristas agudas
         const ridge = 1 - Math.abs(Math.sin(x * 0.013 + 1.3 * Math.sin(z * 0.011))), bump = Math.sin(x * 0.05 + z * 0.031) * Math.sin(z * 0.047);
         this.h[j * this.nx + i] = h + smooth(26, 170, d) * (12 + 78 * ridge + 9 * bump);
+        continue;
+      }
+      if (track.def.theme === 'desert') {
+        // Dunas: um lado longo e suave, o outro curto
+        const u = (x * 0.0075 + z * 0.0035 + 0.35 * Math.sin(z * 0.011)) % 1, w = u < 0 ? u + 1 : u;
+        const dune = w < 0.72 ? smooth(0, 0.72, w) : 1 - smooth(0.72, 1, w);
+        const flat = smooth(OASIS.r + 8, OASIS.r + 60, Math.hypot(x - OASIS.x, (z - OASIS.z) / OASIS.stretch));
+        this.h[j * this.nx + i] = h + flat * smooth(26, 150, d) * (3 + 30 * dune * (0.65 + 0.35 * Math.sin(z * 0.014 + x * 0.006)));
+        continue;
+      }
+      if (track.def.theme === 'forest') {
+        // Colinas baixas e o morro do túnel, que sobe só longe do asfalto
+        const [a, b] = track.def.tunnel!;
+        let hill = Infinity;
+        for (let s = a; s <= b; s += 20) hill = Math.min(hill, Math.hypot(track.px[track.index(s)] - x, track.pz[track.index(s)] - z));
+        const bump = 0.5 + 0.3 * Math.sin(x * 0.03 + z * 0.012) + 0.2 * Math.sin(z * 0.035 - x * 0.02);
+        this.h[j * this.nx + i] = h + smooth(24, 90, d) * (3 + 13 * bump) + smooth(60, 95, d) * smooth(170, 90, hill) * 16;
+        continue;
+      }
+      if (track.def.theme === 'rain') {
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.018 + z * 0.01) + 0.2 * Math.sin(z * 0.026 - x * 0.012 + 1);
+        this.h[j * this.nx + i] = h + smooth(28, 170, d) * (3 + 40 * roll * roll);
+        continue;
+      }
+      if (track.def.theme === 'west') {
+        // Mesetas: paredões com topo plano
+        const n = 0.5 + 0.27 * Math.sin(x * 0.019 + 1.4 * Math.sin(z * 0.009)) + 0.23 * Math.sin(z * 0.022 + x * 0.007 + 2);
+        this.h[j * this.nx + i] = h + smooth(26, 90, d) * (2 + 7 * n) + smooth(48, 80, d) * (smooth(0.52, 0.6, n) * 26 + smooth(0.68, 0.74, n) * 22);
         continue;
       }
       const noise = 0.5 + 0.28 * Math.sin(x * 0.021 + z * 0.009) + 0.22 * Math.sin(z * 0.027 - x * 0.013 + 1.7);

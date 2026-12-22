@@ -1,6 +1,6 @@
 // Cenário: cidade à noite, com lua cheia. Toda a luz é gravada nas cores; nenhuma lâmpada é calculada por quadro.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, LinearFilter, LinearMipmapNearestFilter, Mesh,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, type Group, LinearFilter, LinearMipmapNearestFilter, Mesh,
   MeshBasicMaterial, PlaneGeometry, Points, PointsMaterial, RepeatWrapping, Scene,
 } from 'three';
 import { Geo, mix } from './geo.ts';
@@ -24,6 +24,26 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderin
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return [c, c.getContext('2d')!];
+}
+
+/** Estrelas com uma faixa mais densa. `skip` deixa um pedaço do céu vazio. */
+export function stars(sky: Group, rnd: () => number, n: number, size: number, dim: number, skip: (az: number, el: number) => boolean = () => false, r = 612): void {
+  const pos: number[] = [], col: number[] = [];
+  while (pos.length < n * 3) {
+    const el = Math.asin(0.09 + rnd() * 0.91), az = rnd() * 6.283, v = onSky(az, el, r);
+    const band = Math.abs(v[0] * 0.55 + v[1] * 0.45 - v[2] * 0.7) / r;
+    if (rnd() > 0.45 + 0.55 * Math.exp(-((band / 0.16) ** 2))) continue;
+    if (skip(az, el)) continue;
+    const k = dim + rnd() * (1 - dim), t = rnd();
+    pos.push(...v);
+    col.push(k * (t < 0.2 ? 0.75 : 1), k * (t < 0.2 ? 0.85 : t > 0.85 ? 0.85 : 1), k * (t > 0.85 ? 0.65 : 1));
+  }
+  const b = new BufferGeometry();
+  b.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  b.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  const m = new Points(b, new PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
+  m.renderOrder = 11; m.frustumCulled = false;
+  sky.add(m);
 }
 
 /** 16 x 16 janelas; os prédios repetem a imagem a partir de pontos diferentes. */
@@ -169,27 +189,9 @@ export class City extends World {
     }
     this.addSky(g);
 
-    // Estrelas: muitas pequenas, com uma faixa mais densa, e algumas grandes.
-    const stars = (n: number, size: number, dim: number) => {
-      const pos: number[] = [], col: number[] = [];
-      while (pos.length < n * 3) {
-        const el = Math.asin(0.09 + rnd() * 0.91), az = rnd() * 6.283, v = onSky(az, el, 612);
-        const band = Math.abs(v[0] * 0.55 + v[1] * 0.45 - v[2] * 0.7) / 612;
-        if (rnd() > 0.45 + 0.55 * Math.exp(-((band / 0.16) ** 2))) continue;
-        if (Math.hypot(az - MOON.az - 6.283, el - MOON.el) < 0.1 || Math.hypot(az - MOON.az, el - MOON.el) < 0.1) continue;
-        const k = dim + rnd() * (1 - dim), t = rnd();
-        pos.push(...v);
-        col.push(k * (t < 0.2 ? 0.75 : 1), k * (t < 0.2 ? 0.85 : t > 0.85 ? 0.85 : 1), k * (t > 0.85 ? 0.65 : 1));
-      }
-      const b = new BufferGeometry();
-      b.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-      b.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-      const m = new Points(b, new PointsMaterial({ size, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false }));
-      m.renderOrder = 11; m.frustumCulled = false;
-      this.sky.add(m);
-    };
-    stars(3000, 1.6, 0.4);
-    stars(560, 2.7, 0.75);
+    const nearMoon = (az: number, el: number) => [0, 6.283].some((o) => Math.hypot(az - MOON.az - o, el - MOON.el) < 0.1);
+    stars(this.sky, rnd, 3000, 1.6, 0.4, nearMoon);
+    stars(this.sky, rnd, 560, 2.7, 0.75, nearMoon);
 
     const moon = new Mesh(new PlaneGeometry(176, 176),
       new MeshBasicMaterial({ map: moonTexture(), transparent: true, fog: false, depthWrite: false }));

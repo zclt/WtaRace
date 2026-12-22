@@ -7,6 +7,7 @@ export class Sound {
   private low!: BiquadFilterNode;
   private osc: OscillatorNode[] = [];
   private noise!: GainNode;
+  private hush!: AudioBuffer;
 
   /** Só pode começar depois de uma tecla ou clique. */
   start(): void {
@@ -29,7 +30,7 @@ export class Sound {
     const buf = c.createBuffer(1, c.sampleRate, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const n = c.createBufferSource(), f = c.createBiquadFilter();
-    n.buffer = buf; n.loop = true;
+    this.hush = n.buffer = buf; n.loop = true;
     f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.6;
     this.noise = c.createGain();
     this.noise.gain.value = 0;
@@ -50,6 +51,21 @@ export class Sound {
     this.low.frequency.setTargetAtTime(300 + rpm * 1100 + (gas ? 500 : 0), t, 0.06);
     this.engine.gain.setTargetAtTime(on ? (gas ? 0.13 : 0.08) : 0, t, 0.08);
     this.noise.gain.setTargetAtTime(on ? rough : 0, t, 0.06);
+  }
+
+  /** Trovão: ruído grave que cresce rápido e some devagar. */
+  thunder(): void {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.hush; n.loop = true;
+    f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(60, t + 2.6);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.9, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.35, t + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.9);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 2.8);
+    n.connect(f).connect(g).connect(this.master);
+    n.start(t); n.stop(t + 2.9);
   }
 
   tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz): void {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MINE, PIT, SNOW, Track, TRACKS } from '../src/track.ts';
+import { DESERT, FOREST, ghostAt, MINE, PIT, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, Race } from '../src/sim.ts';
 
 const track = new Track();
@@ -77,7 +77,7 @@ test('resultado não depende muito do FPS', () => {
 });
 
 test('neve: tira velocidade, demora a obedecer ao volante e some no asfalto', () => {
-  const serra = new Track(SNOW), patch = SNOW.snow!.find((p) => p.x === 0)!;
+  const serra = new Track(SNOW), patch = SNOW.patches!.find((p) => p.x === 0)!;
   const cross = (def: typeof SNOW, steer: number) => {
     const r = new Race(new Track(def)), p = r.player;
     r.cars.splice(0, 3); r.update(4);
@@ -87,10 +87,10 @@ test('neve: tira velocidade, demora a obedecer ao volante e some no asfalto', ()
     for (let i = 0; i < 90; i++) { r.update(1 / 60); skid = Math.max(skid, Math.abs(p.skid)); if (i === 25) early = p.vx; }
     return { v: p.v, skid, early };
   };
-  const dry = cross({ ...SNOW, snow: [] }, 0), wet = cross(SNOW, 0);
+  const dry = cross({ ...SNOW, patches: [] }, 0), wet = cross(SNOW, 0);
   console.log(`saída da mancha: ${(dry.v * 3.6).toFixed(0)} km/h no seco, ${(wet.v * 3.6).toFixed(0)} km/h na neve`);
   assert.ok(wet.v < dry.v - 5 && wet.skid > 0.05 && dry.skid === 0);
-  assert.ok(cross(SNOW, -1).early > cross({ ...SNOW, snow: [] }, -1).early + 1, 'volante deveria responder menos');
+  assert.ok(cross(SNOW, -1).early > cross({ ...SNOW, patches: [] }, -1).early + 1, 'volante deveria responder menos');
   const r = new Race(serra); r.update(4);
   r.player.slip = 1; r.player.dist = 150; r.player.v = 30;
   for (let i = 0; i < 120; i++) r.update(1 / 60);
@@ -99,9 +99,9 @@ test('neve: tira velocidade, demora a obedecer ao volante e some no asfalto', ()
 
 test('neve: longe da largada e do box, e manchas parciais deixam asfalto livre', () => {
   const serra = new Track(SNOW);
-  for (const p of SNOW.snow!) {
+  for (const p of SNOW.patches!) {
     assert.ok(p.from > PIT.end + 30 && p.to < serra.length - 60);
-    if (p.x) for (let s = p.from; s <= p.to; s++) assert.ok(!serra.snowAt(s, -Math.sign(p.x) * 2), `sem saída em s=${s}`);
+    if (p.x) for (let s = p.from; s <= p.to; s++) assert.ok(!serra.patchAt(s, -Math.sign(p.x) * 2), `sem saída em s=${s}`);
   }
 });
 
@@ -159,4 +159,68 @@ test('mina: há trechos com e sem luminárias, e as pedras ficam longe da largad
   assert.ok(dark > 0.3 && dark < 0.6);
   assert.equal(MINE.rocks!.length, 2);
   for (const k of MINE.rocks!) assert.ok(k.from > PIT.end + 60 && k.to < rockTrack.length - 100);
+});
+
+const crossing = (def: typeof SNOW, from: number, x: number, seconds = 1.6) => {
+  const r = new Race(new Track(def)), p = r.player;
+  r.cars.splice(0, 3); r.update(4);
+  Object.assign(p, { dist: from - 5, x, v: 60, gear: 5, vx: 0, steer: 0 });
+  r.controls.gas = true;
+  let skid = 0;
+  for (let i = 0; i < seconds * 60; i++) { r.update(1 / 60); skid = Math.max(skid, Math.abs(p.skid)); }
+  return { v: p.v, skid };
+};
+
+test('areia e poças: tiram velocidade; a poça faz deslizar mais que a areia', () => {
+  const full = (def: typeof SNOW) => def.patches!.find((p) => p.x === 0)!.from;
+  const sand = crossing(DESERT, full(DESERT), 0), water = crossing(WEST, full(WEST), 0, 0.8);
+  const drySand = crossing({ ...DESERT, patches: [] }, full(DESERT), 0), dryWater = crossing({ ...WEST, patches: [] }, full(WEST), 0, 0.8);
+  console.log(`areia ${(drySand.v * 3.6).toFixed(0)} → ${(sand.v * 3.6).toFixed(0)} km/h, poça ${(dryWater.v * 3.6).toFixed(0)} → ${(water.v * 3.6).toFixed(0)} km/h`);
+  assert.ok(sand.v < drySand.v - 8 && water.v < dryWater.v - 4);
+  assert.ok(water.skid > sand.skid * 1.5);
+});
+
+for (const def of [DESERT, WEST]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
+  const t = new Track(def);
+  for (const p of def.patches!) {
+    assert.ok(p.from > PIT.end + 60 && p.to < t.length - 100);
+    if (p.x) for (let s = p.from; s <= p.to; s++) assert.ok(!t.patchAt(s, -Math.sign(p.x) * 2.2), `sem saída em s=${s}`);
+  }
+});
+
+test('deserto: 3 areias de meia pista, 1 de pista toda e reta para a velocidade máxima', () => {
+  assert.deepEqual([DESERT.patches!.filter((p) => p.x).length, DESERT.patches!.filter((p) => !p.x).length], [3, 1]);
+  const r = new Race(new Track({ ...DESERT, patches: [] }));
+  r.demo = true;
+  let top = 0;
+  run(r, () => { top = Math.max(top, r.player.v); return r.player.lapsDone >= 1; });
+  console.log(`máxima na volta ${(top * 3.6).toFixed(0)} km/h`);
+  assert.ok(top > 68);
+});
+
+test('fantasma: bater tira velocidade sem parar o carro; passar longe não muda nada', () => {
+  const pass = (hit: boolean) => {
+    const r = new Race(new Track(FOREST)), p = r.player, g = FOREST.ghosts![0];
+    r.cars.splice(0, 3); r.update(4);
+    while (Math.abs(ghostAt(g, r.time).x) > 0.3) r.update(1 / 60);
+    Object.assign(p, { dist: g.s - 3, x: hit ? 0 : 6.5, v: 50, gear: 4 });
+    r.events.length = 0;
+    r.update(0.15);
+    return { v: p.v, event: r.events.includes('ghost') };
+  };
+  const a = pass(true), b = pass(false);
+  console.log(`com fantasma ${(a.v * 3.6).toFixed(0)} km/h, sem ${(b.v * 3.6).toFixed(0)} km/h`);
+  assert.ok(a.event && !b.event && a.v > 20 && a.v < b.v * 0.65);
+});
+
+test('floresta: fantasmas no meio da volta, longe do túnel, e os rivais desviam da maioria', () => {
+  const t = new Track(FOREST), [a, b] = FOREST.tunnel!;
+  for (const g of FOREST.ghosts!) assert.ok(g.s > t.length * 0.4 && g.s < t.length * 0.6 && (g.s < a - 100 || g.s > b + 100));
+  const r = new Race(t);
+  r.demo = true;
+  let hits = 0;
+  const was = r.cars.map(() => 0);
+  run(r, () => { r.cars.forEach((c, i) => { if (c.haunt > was[i]) hits++; was[i] = c.haunt; }); return r.cars.every((c) => c.finish > 0); });
+  console.log(`${hits} batidas em ${4 * 4 * FOREST.ghosts!.length} passagens`);
+  assert.ok(hits > 0 && hits < 30);
 });

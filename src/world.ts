@@ -3,7 +3,7 @@ import {
   CanvasTexture, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, type Object3D,
 } from 'three';
 import { Geo, mix, type Tone } from './geo.ts';
-import { CURB, newSample, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
+import { CURB, newSample, patchEdges, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
 
 const HORIZON = 0xcfeefa;
 const SAND = 0xf0d79a, GRASS = 0x63b04a, SEA = 0x1fa7c4;
@@ -53,8 +53,22 @@ export abstract class World {
   protected span(mesh: Mesh | null, from: number, to: number): void {
     if (mesh) this.spans.push({ mesh, from, to });
   }
-  /** Chamado a cada quadro com a posição do carro na pista e o relógio do jogo. */
-  update(_dist: number, _time: number, _x: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
+  /** Esconde o que já sumiu na névoa; o vídeo integrado sente cada malha a mais. */
+  protected hideFar(end: number): void {
+    const eye = this.sky.position;
+    for (const { mesh } of this.spans) {
+      const b = mesh.geometry.boundingSphere!;
+      mesh.visible = b.center.distanceTo(eye) < end + b.radius;
+    }
+  }
+  /** Um trovão acabou de chegar: quem toca o som apaga o aviso. */
+  thunder = false;
+  /** Chiado de fundo (chuva, vento), de 0 a 1. */
+  readonly hiss: number = 0;
+  /** Estrada sem asfalto: sem zebra nem faixas pintadas, só os sulcos dos pneus. */
+  protected readonly rut: number | null = null;
+  /** Chamado a cada quadro com a posição do carro na pista, o relógio do jogo e o da corrida. */
+  update(_dist: number, _time: number, _x: number, _race: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
   /** Luz sobre um carro, onde ela muda ao longo da pista. */
   shade?(dist: number, x: number): P;
   /** Placas que brilham no escuro. */
@@ -87,10 +101,53 @@ export abstract class World {
     return g;
   }
 
-  protected addSky(g: Geo): void {
-    this.add(g, new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide }), 10, this.sky);
+  protected addSky(g: Geo): MeshBasicMaterial {
+    const mat = new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide });
+    this.add(g, mat, 10, this.sky);
     this.sky.children[0].frustumCulled = false;
     this.scene.add(this.sky);
+    return mat;
+  }
+
+  /** Terreno em blocos, pintado triângulo a triângulo. */
+  protected buildHills(paint: (a: P, b: P, c: P) => number, tile = 25): void {
+    const t = this.terrain, C = Terrain.CELL;
+    const at = (i: number, j: number): P => [Terrain.MIN_X + i * C, t.h[j * t.nx + i], Terrain.MIN_Z + j * C];
+    for (let tj = 0; tj < t.nz - 1; tj += tile) for (let ti = 0; ti < t.nx - 1; ti += tile) {
+      const g = new Geo(this.tone);
+      for (let j = tj; j < Math.min(tj + tile, t.nz - 1); j++) for (let i = ti; i < Math.min(ti + tile, t.nx - 1); i++) {
+        const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), below: P = [a[0], -900, a[2]];
+        g.tri(a, b, c, paint(a, b, c), below);
+        g.tri(b, d, c, paint(b, d, c), below);
+      }
+      this.span(this.add(g, this.solid, 4), 0, 0);
+    }
+  }
+
+  /** Manchas sobre a pista: as mesmas bordas que a física usa. `mound` põe montinhos nas bordas. */
+  protected buildPatches(from: number, to: number, mound: number | null, sign: (g: Geo) => void): void {
+    const t = this.track, ds = t.length / Math.round(t.length / 4), rnd = rng(8), g = new Geo(this.tone);
+    for (const p of t.def.patches ?? []) {
+      const rows: number[] = [p.from + 0.05];
+      for (let s = Math.ceil(p.from / ds) * ds; s < p.to; s += ds) if (s > p.from + 0.3) rows.push(s);
+      rows.push(p.to - 0.05);
+      for (let r = 0; r + 1 < rows.length; r++) {
+        const s = rows[r], e = rows[r + 1], [a, b] = patchEdges(p, s)!, [A, B] = patchEdges(p, e)!, N = 4;
+        for (let q = 0; q < N; q++) {
+          const x = (k: number) => a + ((b - a) * k) / N, X = (k: number) => A + ((B - A) * k) / N;
+          g.quad(this.point(s, x(q), 0.06), this.point(s, x(q + 1), 0.06), this.point(e, X(q + 1), 0.06), this.point(e, X(q), 0.06),
+            mix(from, to, rnd() * 0.5), [0, -900, 0]);
+        }
+        // Montinhos nas bordas, para a mancha aparecer de longe
+        if (mound !== null) for (const [x, side] of [[a, 1], [b, -1]]) {
+          if (Math.abs(x) >= CURB || b - a < 2) continue;
+          const [px, py, pz] = this.point(s, x + side * 0.4);
+          g.place(px, py, pz, rnd() - 0.5, 1).box(0, 0, 0, 1 + rnd(), 0.16 + rnd() * 0.14, 1.6 + rnd() * 1.6, mound, { tw: 0.4, td: 0.8 });
+        }
+      }
+      for (const side of [-1, 1]) this.put(p.from - 75, side * 13.2, sign);
+    }
+    this.add(g, this.solid, 1);
   }
 
   protected point(s: number, off: number, up = 0): P {
@@ -115,12 +172,17 @@ export abstract class World {
       const box = s > PIT.box - 8 && s < PIT.box + 8;
       const pitGate = s < PIT.start + 26 || s > PIT.end - 26;
       const colors = [skirt, side, curb, asphalt, dash, asphalt, dash, asphalt, curb, side, skirt];
+      if (this.rut !== null) {
+        colors[2] = colors[8] = asphalt;
+        colors[4] = colors[6] = this.rut;
+      }
       if (inPit) {
         const right = t.pitSide > 0;
         colors[right ? 8 : 2] = pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230;
         colors[right ? 9 : 1] = box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a;
       }
       for (let c = 0; c < colors.length; c++) {
+        if ((c === 0 || c === 10) && t.onBridge(s)) continue; // ponte não tem barranco
         g.quad(prev[c], prev[c + 1], next[c + 1], next[c], colors[c], [prev[c][0], -900, prev[c][2]], true,
           light && nextLight && [light[c], light[c + 1], nextLight[c + 1], nextLight[c]]);
       }
@@ -148,6 +210,7 @@ export abstract class World {
     const t = this.track, p = newSample();
     s = t.wrap(s);
     const [x, y, z] = this.point(s, off);
+    if (Math.abs(off) > SHOULDER && t.onBridge(s)) return;
     if (Math.abs(off) > SHOULDER && this.nearest(x, z) < Math.min(clear, Math.abs(off) - 0.8)) return;
     const ground = Math.abs(off) < SKIRT ? Math.max(this.terrain.at(x, z), y) : this.terrain.at(x, z);
     if (ground < 0.5) return;
