@@ -1,13 +1,17 @@
-import { ColorManagement, LinearSRGBColorSpace, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
+import { ColorManagement, LinearSRGBColorSpace, LineSegments, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
 import { Championship } from './championship.ts';
 import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
 import { Race } from './sim.ts';
 import { City } from './city.ts';
+import { Desert } from './desert.ts';
+import { Forest } from './forest.ts';
 import { Mine } from './mine.ts';
+import { Rain } from './rain.ts';
 import { Snow } from './snow.ts';
 import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
+import { West } from './west.ts';
 import { Coast, type World } from './world.ts';
 import './style.css';
 
@@ -30,7 +34,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West }[def.theme](scene, track);
   const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
   views.forEach((v) => scene.add(v.root));
   return { track, scene, world, views };
@@ -38,7 +42,7 @@ function stageFor(def: TrackDef): Stage {
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
 function discard(old: Scene): void {
   old.traverse((o) => {
-    if (!(o instanceof Mesh || o instanceof Points)) return;
+    if (!(o instanceof Mesh || o instanceof Points || o instanceof LineSegments)) return;
     o.geometry.dispose();
     for (const m of [o.material].flat() as Material[]) {
       for (const v of Object.values(m)) if (v instanceof Texture) v.dispose();
@@ -228,6 +232,7 @@ function handleEvents(): void {
       case 'lastLap': hud.message('Última volta!', 2, clockNow); sound.tune([660, 880, 660, 880]); break;
       case 'nitro': sound.tone(180, 1.1, 0, 'sawtooth', 900); break;
       case 'bump': sound.tone(120, 0.18, 0, 'square', 50); break;
+      case 'ghost': sound.tone(900, 0.7, 0, 'sine', 260); sound.tone(620, 0.7, 0.05, 'triangle', 180); break;
       case 'pitIn': sound.tune([523, 392]); break;
       case 'pitOut': sound.tune([392, 523, 784]); break;
       case 'shift': sound.tone(300, 0.05); break;
@@ -297,7 +302,7 @@ function follow(dt: number): void {
     camera.updateProjectionMatrix();
   }
   world.sky.position.copy(camera.position);
-  world.update(p.dist, clockNow, p.x);
+  world.update(p.dist, clockNow, p.x, race.time);
 }
 
 // ---------- Laço principal ----------
@@ -321,9 +326,10 @@ function frame(now: number): void {
     if (world.shade) views[i].tint(world.shade(c.dist, c.x));
   });
   follow(dt);
+  if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;
-  sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, p.slip * 0.2 * Math.min(1, p.v / 20)));
+  sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, world.hiss, p.slip * 0.2 * Math.min(1, p.v / 20)));
   hudTick(dt);
   renderer.render(scene, camera);
 }

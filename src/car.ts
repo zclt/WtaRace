@@ -1,8 +1,9 @@
 // Carro esportivo inventado (Sabiá GT). Uma malha por carro, mais freio e chama do nitro.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Points, type ShaderMaterial } from 'three';
 import { Geo, mix } from './geo.ts';
 import type { Car } from './sim.ts';
 import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
+import { dustTrail } from './weather.ts';
 
 const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
 const red = new MeshBasicMaterial({ color: 0xff2a1a });
@@ -24,23 +25,34 @@ function headlights(): BufferGeometry {
   return g;
 }
 let brakeGeo: BufferGeometry | null = null;
-let sprayGeo: BufferGeometry | null = null;
-/** Neve levantada pelas rodas de trás. */
-function spray(): BufferGeometry {
+type Theme = TrackDef['theme'];
+/** O que as rodas levantam em cada pista. `always`: mesmo fora das manchas. */
+const SPRAY: Partial<Record<Theme, { colors: number[]; always?: number }>> = {
+  snow: { colors: [0xffffff, 0xe6e4f6, 0xfbe9e4] },
+  desert: { colors: [0xf6cf84, 0xe8b868, 0xffe2a8] },
+  rain: { colors: [0xc8d4de, 0xe4ecf2, 0xaebdca], always: 0.36 },
+  west: { colors: [0x9a7a5a, 0xb9c6cf, 0x7a6048] },
+};
+const sprayGeo = new Map<Theme, BufferGeometry>();
+/** Pelotas levantadas pelas rodas de trás. */
+function spray(colors: number[]): BufferGeometry {
   const g = new Geo().place(0, 0, 0);
   for (const s of [-1, 1]) for (let i = 0; i < 26; i++) {
     // Pelotas pequenas em leque: quanto mais longe do pneu, mais altas e abertas.
     const f = (i + 1) / 26, a = (i * 0.618) % 1, b = (i * 0.414) % 1, r = 0.09 + 0.13 * ((i * 0.732) % 1);
-    g.box(s * (0.9 + (a - 0.35) * f * 1.6), 0.05 + b * f * 1.5, -1.9 - f * 2.6, r, r, r, [0xffffff, 0xe6e4f6, 0xfbe9e4][i % 3], { tw: r * 0.5, td: r * 0.5, lit: false });
+    g.box(s * (0.9 + (a - 0.35) * f * 1.6), 0.05 + b * f * 1.5, -1.9 - f * 2.6, r, r, r, colors[i % colors.length], { tw: r * 0.5, td: r * 0.5, lit: false });
   }
   return g.build();
 }
 let flameGeo: BufferGeometry | null = null;
 
-function body(color: number, night: boolean, snow: boolean): BufferGeometry {
-  const g = new Geo(night ? [0.74, 0.76, 0.92] : snow ? [0.98, 0.9, 0.94] : undefined).place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
+const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9] };
+const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28 };
+
+function body(color: number, night: boolean, theme: Theme): BufferGeometry {
+  const g = new Geo(night ? [0.74, 0.76, 0.92] : TONE[theme]).place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
   // Sombra simples no chão
-  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], night ? 0x0d0e18 : snow ? 0x2c2d42 : 0x24262e, [0, -50, 0], false);
+  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], night ? 0x0d0e18 : SHADOW[theme] ?? 0x24262e, [0, -50, 0], false);
   g.box(0, 0.24, 0, 1.92, 0.3, 4.3, dark, { tw: 1.96, td: 4.4 });
   g.box(0, 0.54, -0.95, 1.94, 0.34, 2.4, color, { tw: 1.76, td: 2.2, tz: 0.05 }); // traseira
   g.box(0, 0.54, 1.2, 1.94, 0.2, 2, color, { tw: 1.7, td: 1.7, tz: -0.15 }); // capô
@@ -66,13 +78,15 @@ export class CarView {
   private readonly brake: Mesh;
   private readonly flame: Mesh;
   private readonly spray: Mesh | null = null;
+  private readonly always: number = 0;
+  private readonly trail: Points | null = null;
   private readonly skin: MeshBasicMaterial | null;
   private yaw = 0;
 
   private readonly night: boolean;
 
-  constructor(color: number, theme: TrackDef['theme'] = 'coast') {
-    const mine = theme === 'mine', night = theme === 'city' || mine, snow = theme === 'snow';
+  constructor(color: number, theme: Theme = 'coast') {
+    const own = theme === 'mine' || theme === 'forest', night = theme === 'city' || own, dirt = SPRAY[theme];
     this.night = night;
     if (!brakeGeo) {
       const g = new Geo().place(0, 0, 0);
@@ -87,18 +101,21 @@ export class CarView {
     }
     this.brake = new Mesh(brakeGeo, red);
     this.flame = new Mesh(flameGeo!, paint);
-    // Na mina cada carro tem a sua luz, que muda ao passar pelas luminárias.
-    this.skin = mine ? paint.clone() : null;
-    this.root.add(new Mesh(body(color, night, snow), this.skin ?? paint), this.brake, this.flame);
+    // Nas pistas escuras cada carro tem a sua luz, que muda ao passar pelas luminárias.
+    this.skin = own ? paint.clone() : null;
+    this.root.add(new Mesh(body(color, night, theme), this.skin ?? paint), this.brake, this.flame);
     if (night) {
       const light = new Mesh(beamGeo ??= headlights(), beam);
       light.renderOrder = 14;
       this.root.add(light);
     }
-    if (snow) {
-      this.spray = new Mesh(sprayGeo ??= spray(), paint);
+    if (dirt) {
+      if (!sprayGeo.has(theme)) sprayGeo.set(theme, spray(dirt.colors));
+      this.spray = new Mesh(sprayGeo.get(theme)!, paint);
+      this.always = dirt.always ?? 0;
       this.root.add(this.spray);
     }
+    if (theme === 'west') this.root.add((this.trail = dustTrail(0xcfa878)));
     this.root.rotation.order = 'YXZ';
     this.root.renderOrder = 0;
   }
@@ -116,9 +133,18 @@ export class CarView {
     this.brake.visible = car.braking || this.night;
     this.brake.material = car.braking ? red : tail;
     if (this.spray) {
-      this.spray.visible = car.slip > 0.15 && car.v > 6;
-      const k = car.slip * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
+      const lift = Math.max(this.always, car.slip);
+      this.spray.visible = lift > 0.15 && car.v > 6;
+      const k = lift * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
       this.spray.scale.set(1, k, 0.75 + 0.35 * k);
+    }
+    if (this.trail) {
+      const u = (this.trail.material as ShaderMaterial).uniforms;
+      this.trail.visible = car.v > 5;
+      u.uTime.value = time + car.lane;
+      // Atrás da pessoa a nuvem é curta, para não cobrir a câmera.
+      u.uLen.value = car.isPlayer ? 3.2 : 13;
+      u.uK.value = Math.min(1, car.v / 28) * (1 - 0.8 * car.slip);
     }
     this.flame.visible = car.nitroT > 0;
     if (car.nitroT > 0) this.flame.scale.z = 1 + 0.12 * Math.sin(time * 60);

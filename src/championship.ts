@@ -39,12 +39,12 @@ export class Championship {
 
   save(): string { return JSON.stringify({ tracks: TRACKS.map((t) => t.id), results: this.results }); }
 
-  /** Retoma um campeonato guardado; se não servir (outras pistas ou pilotos), começa um novo. */
+  /** Retoma um campeonato guardado, mesmo que o jogo tenha ganhado pistas no fim da lista; se não servir (outras pistas ou pilotos), começa um novo. */
   static load(text: string, names: string[]): Championship {
     try {
       const d = JSON.parse(text) as { tracks: string[]; results: string[][] };
       const same = (a: string[], b: string[]) => a.length === b.length && a.every((v) => b.includes(v)) && new Set(a).size === a.length;
-      if (d.tracks.join() === TRACKS.map((t) => t.id).join() && d.results.length < TRACKS.length && d.results.every((r) => same(r, names))) {
+      if (d.tracks.length > 0 && d.tracks.every((id, i) => id === TRACKS[i]?.id) && d.results.length < TRACKS.length && d.results.every((r) => same(r, names))) {
         return new Championship(d.results);
       }
     } catch { /* nada guardado */ }

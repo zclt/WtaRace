@@ -25,6 +25,8 @@ test('campeonato: empate decide por vitórias e depois pela corrida mais recente
 test('campeonato: guarda e retoma; dado estranho começa um novo', () => {
   const c = new Championship([['B', 'A', 'C', 'D']]);
   assert.deepEqual(Championship.load(c.save(), N).results, c.results);
+  const older = JSON.stringify({ tracks: TRACKS.slice(0, 4).map((t) => t.id), results: c.results });
+  assert.deepEqual(Championship.load(older, N).results, c.results, 'pistas novas no fim não apagam o campeonato em andamento');
   for (const bad of ['', '{', 'null', c.save().replace('"B"', '"Z"'), c.save().replace('"B"', '"A"'), c.save().replace(TRACKS[0].id, 'x')]) {
     assert.equal(Championship.load(bad, N).results.length, 0);
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Terrain, Track, TRACKS, PIT, newSample, shoulderDrop } from '../src/track.ts';
+import { INFINITY, Terrain, Track, TRACKS, PIT, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -18,6 +18,7 @@ test(def.name + ': trechos diferentes não se encostam', () => {
   let min = Infinity;
   for (let i = 0; i < t.n; i += 4) for (let j = i + 60; j < t.n; j += 4) {
     if (t.n - j + i < 60) continue;
+    if (def.bridge && Math.abs(j * t.ds - (def.bridge[0] + def.bridge[1]) / 2) < 110) continue;
     min = Math.min(min, Math.hypot(t.px[i] - t.px[j], t.pz[i] - t.pz[j]));
   }
   console.log(`distância mínima entre trechos ${min.toFixed(0)} m`);
@@ -40,3 +41,21 @@ test(def.name + ': terreno nunca cobre o asfalto', () => {
   assert.ok(worst < -0.05);
 });
 }
+
+test('O Infinito: um só cruzamento, com altura livre para passar embaixo da ponte', () => {
+  const t = new Track(INFINITY), [a, b] = INFINITY.bridge!, near: number[] = [];
+  let crossings = 0;
+  for (let i = 0; i < t.n; i++) for (let j = i + 60; j < t.n; j++) {
+    if (t.n - j + i < 60) continue;
+    const p = i + 1, q = (j + 1) % t.n;
+    const side = (u: number, v: number, w: number) => Math.sign((t.px[v] - t.px[u]) * (t.pz[w] - t.pz[u]) - (t.pz[v] - t.pz[u]) * (t.px[w] - t.px[u]));
+    if (Math.hypot(t.px[i] - t.px[j], t.pz[i] - t.pz[j]) > 34) continue;
+    // Onde os trechos se sobrepõem, o de cima tem de ser a ponte
+    near.push(t.py[j] - t.py[i]);
+    assert.ok(t.onBridge(j * t.ds) && !t.onBridge(i * t.ds), `sobreposição fora da ponte em s=${(j * t.ds).toFixed(0)}`);
+    if (side(i, p, j) !== side(i, p, q) && side(j, q, i) !== side(j, q, p)) crossings++;
+  }
+  console.log(`altura livre ${Math.min(...near).toFixed(1)} m, ponte de ${b - a} m`);
+  assert.equal(crossings, 1);
+  assert.ok(Math.min(...near) > 9);
+});
