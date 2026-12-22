@@ -29,40 +29,50 @@
 </div>
 
 <section id="menu" class="screen" hidden>
-  <h1>WTA Race<span id="trackName">Costa do Coqueiral</span></h1>
-  <p>4 voltas contra 3 rivais. O tanque dura cerca de 3 voltas, então pare uma vez no BOX para abastecer.</p>
-  <button id="play" class="primary">Correr</button>
-  <button id="fresh" hidden>Começar outro campeonato</button>
-  <div class="buttons">Modo
-    <button id="modeSingle" aria-pressed="true">Corrida</button>
-    <button id="modeCup" aria-pressed="false">Campeonato</button>
+  <header>
+    <h1>WTA Race</h1>
+    <div class="switch" role="group" aria-label="Modo">
+      <button id="modeSingle" aria-pressed="true">Corrida</button>
+      <button id="modeCup" aria-pressed="false">Campeonato</button>
+    </div>
+    <div class="switch" role="group" aria-labelledby="gearLabel">
+      <span id="gearLabel">Câmbio</span>
+      <button id="gearAuto" aria-pressed="true">Automático</button>
+      <button id="gearManual" aria-pressed="false">Manual</button>
+    </div>
+  </header>
+  <div id="stage">
+    <p id="trackNo"></p>
+    <h2 id="trackName"></h2>
+    <div id="trackInfo">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><path id="trackPath"/></svg>
+      <dl>
+        <div><dt>Extensão</dt><dd id="trackLength"></dd></div>
+        <div><dt>Recorde de volta</dt><dd id="trackRecord"></dd></div>
+        <div><dt>Voltas</dt><dd>4</dd></div>
+        <div><dt>Rivais</dt><dd>3</dd></div>
+      </dl>
+    </div>
+    <p id="trackNote"></p>
+    <div id="cup" hidden>
+      <p>Uma corrida em cada pista, valendo 10, 6, 4 e 2 pontos. Quem somar mais é o campeão.</p>
+      <table><thead id="cupHead"></thead><tbody id="cupBody"></tbody></table>
+    </div>
+    <p>O tanque dura cerca de 3 voltas, então pare uma vez no BOX para abastecer.</p>
+    <div class="buttons">
+      <button id="play" class="primary">Correr</button>
+      <button id="fresh" hidden>Começar outro campeonato</button>
+    </div>
   </div>
-  <div id="cup" hidden>
-    <p>Uma corrida em cada pista, valendo 10, 6, 4 e 2 pontos. Quem somar mais é o campeão.</p>
-    <table><thead id="cupHead"></thead><tbody id="cupBody"></tbody></table>
-  </div>
-  <div class="buttons" id="tracks">Pista
-    <button id="track-litoral" aria-pressed="true">Costa do Coqueiral</button>
-    <button id="track-cidade" aria-pressed="false">Cidade Lua Cheia</button>
-    <button id="track-serra" aria-pressed="false">Serra da Aurora</button>
-    <button id="track-mina" aria-pressed="false">Mina do Breu</button>
-    <button id="track-deserto" aria-pressed="false">Deserto Escaldante</button>
-    <button id="track-floresta" aria-pressed="false">Floresta Assustadora</button>
-    <button id="track-infinito" aria-pressed="false">O Infinito</button>
-    <button id="track-offroad" aria-pressed="false">Off Road</button>
-  </div>
-  <p id="trackNote"></p>
-  <div class="buttons">Câmbio
-    <button id="gearAuto" aria-pressed="true">Automático</button>
-    <button id="gearManual" aria-pressed="false">Manual</button>
-  </div>
-  <dl>
-    <dt>↑ ↓ ou W S</dt><dd>Acelerar e frear</dd>
-    <dt>← → ou A D</dt><dd>Virar</dd>
-    <dt>Espaço</dt><dd>Nitro (3 por corrida)</dd>
-    <dt>E e Q</dt><dd>Subir e descer marcha, no manual</dd>
-    <dt>P ou Esc</dt><dd>Pausar</dd>
-    <dt>M e F</dt><dd>Som e contador de FPS</dd>
+  <div id="tracks" role="group" aria-label="Pista"></div>
+  <dl id="keys">
+    <div><dt><kbd>↑</kbd><kbd>↓</kbd> ou <kbd>W</kbd><kbd>S</kbd></dt><dd>Acelerar e frear</dd></div>
+    <div><dt><kbd>←</kbd><kbd>→</kbd> ou <kbd>A</kbd><kbd>D</kbd></dt><dd>Virar</dd></div>
+    <div><dt><kbd>Espaço</kbd></dt><dd>Nitro (3 por corrida)</dd></div>
+    <div><dt><kbd>E</kbd><kbd>Q</kbd></dt><dd>Subir e descer marcha, no manual</dd></div>
+    <div><dt><kbd>P</kbd> ou <kbd>Esc</kbd></dt><dd>Pausar</dd></div>
+    <div><dt><kbd>M</kbd></dt><dd>Som</dd></div>
+    <div><dt><kbd>F</kbd></dt><dd>FPS</dd></div>
   </dl>
 </section>
 

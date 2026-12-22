@@ -3,6 +3,7 @@ import { Championship } from './championship.ts';
 import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
+import { trackCards, trackInfo } from './menu.ts';
 import { Race } from './sim.ts';
 import { City } from './city.ts';
 import { Desert } from './desert.ts';
@@ -144,17 +145,21 @@ function setCupMode(on: boolean): void {
   }
   showTrack();
 }
+const recordKey = () => (track.def.theme === 'coast' ? 'wtarace.lap' : 'wtarace.lap.' + track.def.id);
 function showTrack(): void {
   hud.setTrack(track);
+  trackInfo(track, Number(load(recordKey())) || 0);
   $('modeSingle').setAttribute('aria-pressed', String(!cupMode));
   $('modeCup').setAttribute('aria-pressed', String(cupMode));
   hud.show('tracks', !cupMode);
+  hud.show('trackInfo', !cupMode);
   hud.show('cup', cupMode);
   hud.show('fresh', cupMode && champ.results.length > 0);
   $('play').textContent = !cupMode ? 'Correr' : champ.results.length ? `Continuar: corrida ${champ.round} de ${TRACKS.length}` : 'Começar campeonato';
   if (cupMode) {
     $('trackName').textContent = 'Campeonato';
     $('trackNote').textContent = '';
+    $('trackNo').textContent = `Próxima corrida: ${champ.track.name}`;
     hud.cup('cup', champ, race.cars);
   }
   for (const d of TRACKS) $('track-' + d.id).setAttribute('aria-pressed', String(d === track.def));
@@ -186,7 +191,7 @@ $('restart').onclick = startRace;
 $('resume').onclick = () => setMode('race');
 $('quit').onclick = toMenu;
 $('back').onclick = () => { if (cupMode && champ.done) showChampion(); else toMenu(); };
-for (const d of TRACKS) $('track-' + d.id).onclick = () => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); };
+trackCards((d) => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); });
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
 
@@ -247,7 +252,7 @@ function handleEvents(): void {
 }
 
 function showResults(): void {
-  const best = race.player.bestLap, key = track.def.theme === 'coast' ? 'wtarace.lap' : 'wtarace.lap.' + track.def.id;
+  const best = race.player.bestLap, key = recordKey();
   let record = Number(load(key)) || 0;
   const isRecord = !record || best < record;
   if (isRecord) {
