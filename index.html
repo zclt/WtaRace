@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WTA Race</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading">Carregando a pista...</div>
+
+<div id="hud" hidden>
+  <div id="race" class="plate">
+    <div id="pos">4º</div>
+    <div><small>Volta</small><span id="lap"></span></div>
+    <div><small>Tempo</small><span id="time"></span></div>
+    <div><small>Melhor volta</small><span id="best"></span></div>
+  </div>
+  <canvas id="map" width="200" height="200"></canvas>
+  <div id="msg"></div>
+  <div id="hint"></div>
+  <div id="dash" class="plate">
+    <div class="big"><span id="speed">0</span><span>km/h</span><small id="auto"></small><span id="gear">1</span></div>
+    <div class="bar"><i id="rpm"></i></div>
+    <div class="row"><span>Combustível</span><div class="bar"><i id="fuel"></i></div></div>
+    <div class="row"><span>Nitro</span><b id="nitro"></b></div>
+  </div>
+</div>
+
+<section id="menu" class="screen" hidden>
+  <h1>WTA Race<span>Costa do Coqueiral</span></h1>
+  <p>4 voltas contra 3 rivais. O tanque dura cerca de 3 voltas, então pare uma vez no BOX para abastecer.</p>
+  <button id="play" class="primary">Correr</button>
+  <div class="buttons">Câmbio
+    <button id="gearAuto" aria-pressed="true">Automático</button>
+    <button id="gearManual" aria-pressed="false">Manual</button>
+  </div>
+  <dl>
+    <dt>↑ ↓ ou W S</dt><dd>Acelerar e frear</dd>
+    <dt>← → ou A D</dt><dd>Virar</dd>
+    <dt>Espaço</dt><dd>Nitro (3 por corrida)</dd>
+    <dt>E e Q</dt><dd>Subir e descer marcha, no manual</dd>
+    <dt>P ou Esc</dt><dd>Pausar</dd>
+    <dt>M e F</dt><dd>Som e contador de FPS</dd>
+  </dl>
+</section>
+
+<section id="pause" class="screen" hidden>
+  <h2>Corrida pausada</h2>
+  <div class="buttons">
+    <button id="resume" class="primary">Continuar</button>
+    <button id="restart">Recomeçar</button>
+    <button id="quit">Menu</button>
+  </div>
+</section>
+
+<section id="results" class="screen" hidden>
+  <h2 id="resTitle"></h2>
+  <table>
+    <thead><tr><th></th><th>Piloto</th><th>Tempo</th><th>Melhor volta</th></tr></thead>
+    <tbody id="resBody"></tbody>
+  </table>
+  <p id="resRecord"></p>
+  <div class="buttons">
+    <button id="again" class="primary">Correr de novo</button>
+    <button id="back">Menu</button>
+  </div>
+</section>
+
+<div id="fps" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

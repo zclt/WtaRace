@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Track } from '../src/track.ts';
+import { LAPS, Race } from '../src/sim.ts';
+
+const track = new Track();
+const run = (r: Race, until: () => boolean, dt = 1 / 30, max = 600) => {
+  while (!until() && r.time < max) r.update(dt);
+};
+
+test('corrida completa: todos terminam, param no box e ficam na pista', () => {
+  const r = new Race(track);
+  r.demo = true;
+  const stops = new Map<string, number>(), was = new Map<string, boolean>();
+  let off = 0, n = 0;
+  run(r, () => {
+    for (const c of r.cars) {
+      if (c.refuel && !was.get(c.name)) stops.set(c.name, (stops.get(c.name) ?? 0) + 1);
+      was.set(c.name, c.refuel);
+      n++; if (c.offroad) off++;
+      assert.ok(Number.isFinite(c.v + c.x + c.dist));
+      assert.ok(c.finish || c.fuel > 0, `${c.name} ficou sem combustível`);
+    }
+    return r.cars.every((c) => c.finish > 0);
+  });
+  for (const c of r.ranking()) console.log(c.name, c.finish.toFixed(1), 'melhor', c.bestLap.toFixed(1), 'paradas', stops.get(c.name), 'nitros', c.nitros);
+  console.log(`fora da pista ${((off / n) * 100).toFixed(2)}%`);
+  assert.ok(r.cars.every((c) => c.finish > 100 && c.lapsDone === LAPS && (stops.get(c.name) ?? 0) >= 1));
+  assert.ok(off / n < 0.03);
+  const f = r.cars.map((c) => c.finish);
+  assert.ok(Math.max(...f) - Math.min(...f) < 30, 'corrida pouco disputada');
+});
+
+test('sem frear nem virar, a pessoa não vence', () => {
+  const r = new Race(track);
+  r.controls.gas = true;
+  run(r, () => r.cars.some((c) => c.finish > 0));
+  assert.equal(r.player.finish, 0);
+});
+
+test('sem combustível o carro ainda anda devagar', () => {
+  const r = new Race(track);
+  r.update(4); r.player.fuel = 0; r.player.v = 60; r.controls.gas = true;
+  for (let i = 0; i < 600; i++) { r.player.x = 0; r.update(1 / 60); }
+  assert.ok(r.player.v > 10 && r.player.v < 20, `v=${r.player.v}`);
+});
+
+test('câmbio manual: preso na 1ª não passa do limite; trocando, acelera', () => {
+  const speed = (shift: boolean) => {
+    const r = new Race(track);
+    r.autoGear = false; r.controls.gas = true;
+    while (r.time < 9) { r.update(1 / 60); r.player.x = 6; if (shift && r.rpm(r.player) > 0.95) r.shift(1); }
+    return r.player.v;
+  };
+  const a = speed(false), b = speed(true);
+  console.log(`1ª marcha ${(a * 3.6).toFixed(0)} km/h, trocando ${(b * 3.6).toFixed(0)} km/h`);
+  assert.ok(a < 20 && b > 35);
+});
+
+test('nitro acelera, gasta uma carga e tem limite de 3', () => {
+  const r = new Race(track);
+  r.update(4);
+  assert.ok(r.useNitro()); assert.equal(r.player.nitros, 2);
+  assert.ok(!r.useNitro(), 'não acumula');
+  r.player.nitros = 0; r.player.nitroT = 0;
+  assert.ok(!r.useNitro());
+});
+
+test('resultado não depende muito do FPS', () => {
+  const t = [1 / 60, 1 / 20].map((dt) => {
+    const r = new Race(track); r.demo = true;
+    run(r, () => r.player.lapsDone >= 1, dt);
+    return r.player.bestLap;
+  });
+  console.log('1ª volta a 60 e 20 FPS', t.map((v) => v.toFixed(2)).join(' / '));
+  assert.ok(Math.abs(t[0] - t[1]) < 2);
+});

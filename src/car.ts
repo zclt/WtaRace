@@ -1,0 +1,73 @@
+// Carro esportivo inventado (Sabiá GT). Uma malha por carro, mais freio e chama do nitro.
+import { BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
+import { Geo, mix } from './geo.ts';
+import type { Car } from './sim.ts';
+import { newSample, shoulderDrop, type Track } from './track.ts';
+
+const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+const red = new MeshBasicMaterial({ color: 0xff2a1a });
+let brakeGeo: BufferGeometry | null = null;
+let flameGeo: BufferGeometry | null = null;
+
+function body(color: number): BufferGeometry {
+  const g = new Geo().place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
+  // Sombra simples no chão
+  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], 0x24262e, [0, -50, 0], false);
+  g.box(0, 0.24, 0, 1.92, 0.3, 4.3, dark, { tw: 1.96, td: 4.4 });
+  g.box(0, 0.54, -0.95, 1.94, 0.34, 2.4, color, { tw: 1.76, td: 2.2, tz: 0.05 }); // traseira
+  g.box(0, 0.54, 1.2, 1.94, 0.2, 2, color, { tw: 1.7, td: 1.7, tz: -0.15 }); // capô
+  g.box(0, 0.74, 0.95, 0.5, 0.1, 1.3, 0xffffff, { tw: 0.36, td: 1 }); // faixa do capô
+  g.box(0, 0.8, -0.35, 1.62, 0.46, 2.1, glass, { tw: 1.16, td: 0.95, tz: -0.12, top: color }); // cabine
+  g.box(0, 1.26, -0.47, 0.42, 0.02, 0.95, 0xffffff);
+  g.box(0, 0.88, -1.62, 1.3, 0.05, 0.75, black); // grade do motor
+  for (const s of [-1, 1]) {
+    g.box(s * 0.72, 0.86, -1.95, 0.1, 0.32, 0.25, dark);
+    g.box(s * 0.62, 0.56, -2.2, 0.55, 0.17, 0.06, 0x8f1a14); // lanternas
+    g.box(s * 0.66, 0.56, 2.08, 0.42, 0.13, 0.1, 0xfff6cf); // faróis
+    g.box(s * 0.35, 0.3, -2.24, 0.18, 0.13, 0.12, 0xb8bcc8); // escapes
+    g.wheel(s * 0.9, 0.35, 1.35, 0.35, 0.3, black, 0xc9ccd6);
+    g.wheel(s * 0.9, 0.38, -1.35, 0.38, 0.36, black, 0xc9ccd6);
+  }
+  g.box(0, 1.17, -2, 1.9, 0.07, 0.42, color); // aerofólio
+  g.box(0, 0.54, -2.18, 0.5, 0.17, 0.05, 0xfaf3e3); // placa
+  return g.build();
+}
+
+export class CarView {
+  readonly root = new Group();
+  private readonly brake: Mesh;
+  private readonly flame: Mesh;
+  private yaw = 0;
+
+  constructor(color: number) {
+    if (!brakeGeo) {
+      const g = new Geo().place(0, 0, 0);
+      for (const s of [-1, 1]) g.box(s * 0.62, 0.55, -2.25, 0.6, 0.2, 0.05, 0xffffff, { lit: false });
+      brakeGeo = g.build();
+      for (const s of [-1, 1]) {
+        g.box(s * 0.35, 0.22, -2.75, 0.02, 0.28, 1, 0xff8a1f, { tw: 0.02, lit: false });
+        g.box(s * 0.35, 0.26, -2.6, 0.3, 0.2, 0.7, 0x8fd6ff, { tw: 0.2, lit: false });
+        g.box(s * 0.35, 0.3, -3.1, 0.14, 0.12, 0.8, 0xffb02e, { lit: false });
+      }
+      flameGeo = g.build();
+    }
+    this.brake = new Mesh(brakeGeo, red);
+    this.flame = new Mesh(flameGeo!, paint);
+    this.root.add(new Mesh(body(color), paint), this.brake, this.flame);
+    this.root.rotation.order = 'YXZ';
+    this.root.renderOrder = 0;
+  }
+
+  update(car: Car, track: Track, time: number): void {
+    const p = track.at(car.dist, sample), h = Math.hypot(p.tx, p.tz), r = this.root;
+    const shake = car.offroad && car.v > 4 ? Math.sin(time * 55 + car.color) * 0.05 : 0;
+    r.position.set(p.x - (p.tz / h) * car.x, p.y + shoulderDrop(car.x) + Math.max(0, shake), p.z + (p.tx / h) * car.x);
+    this.yaw += (car.steer * 0.17 * Math.min(1, car.v / 15) - this.yaw) * 0.25;
+    r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw, car.steer * 0.035 + shake * 0.4);
+    this.brake.visible = car.braking;
+    this.flame.visible = car.nitroT > 0;
+    if (car.nitroT > 0) this.flame.scale.z = 1 + 0.12 * Math.sin(time * 60);
+  }
+}
+
+const sample = newSample();

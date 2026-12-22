@@ -1,0 +1,306 @@
+// Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
+// Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
+import { PIT, PUSH, ROAD_HALF, CURB, STEER, Track, WALL } from './track.ts';
+
+export const LAPS = 4;
+export const NITROS = 3;
+export const NITRO_TIME = 2.6;
+/** Um tanque dura cerca de 3 voltas; a corrida tem 4, então é preciso parar uma vez. */
+const TANK_LAPS = 3.1;
+const GEAR_TOP = [18, 31, 44, 57, 70];
+const GEAR_ACC = [11, 8.6, 6.6, 5, 3.9];
+const DRAG = 0.0006;
+const RESERVE_SPEED = 17;
+const PIT_SPEED = 22;
+const CAR_LEN = 4.3;
+const CAR_WID = 2;
+
+export interface Controls { steer: number; gas: boolean; brake: boolean; }
+
+export interface Car {
+  name: string;
+  color: number;
+  isPlayer: boolean;
+  dist: number;
+  x: number;
+  v: number;
+  steer: number;
+  gear: number;
+  fuel: number;
+  nitros: number;
+  nitroT: number;
+  braking: boolean;
+  offroad: boolean;
+  /** Parado no box, abastecendo. */
+  refuel: boolean;
+  /** Já foi atendido nesta passagem pelo pit lane. */
+  served: boolean;
+  finish: number;
+  lapStart: number;
+  bestLap: number;
+  lapsDone: number;
+  bump: number;
+  // rivais
+  skill: number;
+  lane: number;
+  pitLap: number;
+}
+
+export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift';
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export class Race {
+  readonly cars: Car[] = [];
+  readonly player: Car;
+  readonly events: RaceEvent[] = [];
+  /** Negativo durante a contagem regressiva. */
+  time = -3.6;
+  autoGear = true;
+  /** O computador dirige o carro da pessoa (demonstração e testes). */
+  demo = false;
+  readonly controls: Controls = { steer: 0, gas: false, brake: false };
+  private gasWas = false;
+  private seed = 7;
+  readonly track: Track;
+
+  constructor(track: Track) {
+    this.track = track;
+    const grid: [string, number, number, number, number, number][] = [
+      // nome, cor, ritmo, faixa, volta do pit, posição no grid
+      ['Bia Maré', 0x19b5c9, 0.99, -3.2, 3, 0],
+      ['Téo Caju', 0xf2c230, 0.975, 3.2, 2, 1],
+      ['Nando Brisa', 0x8a4fd0, 0.96, 0, 3, 2],
+      ['Você', 0xe8412f, 0.985, 2.6, 3, 3],
+    ];
+    for (const [name, color, skill, lane, pitLap, slot] of grid) {
+      this.cars.push({
+        name, color, skill, lane, pitLap, isPlayer: slot === 3,
+        dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
+        braking: false, offroad: false, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0,
+      });
+    }
+    this.player = this.cars[3];
+  }
+
+  private rnd(): number {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 2147483647;
+  }
+
+  lap(c: Car): number { return clamp(Math.floor(c.dist / this.track.length) + 1, 1, LAPS); }
+
+  ranking(): Car[] {
+    return [...this.cars].sort((a, b) =>
+      a.finish && b.finish ? a.finish - b.finish : a.finish ? -1 : b.finish ? 1 : b.dist - a.dist);
+  }
+
+  position(c: Car): number {
+    let p = 1;
+    for (const o of this.cars) {
+      if (o === c) continue;
+      if (o.finish ? !c.finish || o.finish < c.finish : !c.finish && o.dist > c.dist) p++;
+    }
+    return p;
+  }
+
+  inPit(c: Car): boolean {
+    const s = this.track.wrap(c.dist);
+    return s > PIT.start && s < PIT.end && c.x > PIT.inner && c.dist > 0;
+  }
+
+  rpm(c: Car): number { return clamp(c.v / GEAR_TOP[c.gear - 1], 0, 1.15); }
+
+  useNitro(c: Car = this.player): boolean {
+    if (this.time < 0 || c.nitros <= 0 || c.nitroT > 0 || c.refuel || c.fuel <= 0 || c.finish || this.inPit(c)) return false;
+    c.nitros--;
+    c.nitroT = NITRO_TIME;
+    if (c.isPlayer) this.events.push('nitro');
+    return true;
+  }
+
+  shift(dir: 1 | -1): void {
+    const g = clamp(this.player.gear + dir, 1, 5);
+    if (this.autoGear || g === this.player.gear) return;
+    this.player.gear = g;
+    this.events.push('shift');
+  }
+
+  /** Avança o tempo; divide em passos curtos para a física não depender do FPS. */
+  update(dt: number): void {
+    const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
+    for (let i = 0; i < steps; i++) this.step(dt / steps);
+  }
+
+  private step(h: number): void {
+    const before = this.time;
+    this.time += h;
+    if (this.time < 0) {
+      if (before < -3 !== this.time < -3 || before < -2 !== this.time < -2 || before < -1 !== this.time < -1) this.events.push('count');
+      this.gasWas = this.controls.gas;
+      return;
+    }
+    if (before < 0) this.events.push('go');
+    for (const c of this.cars) {
+      const auto = !c.isPlayer || this.demo || c.finish > 0;
+      this.move(c, auto ? this.think(c, h) : this.controls, auto || this.autoGear, h);
+    }
+    this.gasWas = this.controls.gas;
+    this.collide();
+  }
+
+  private readonly ai: Controls = { steer: 0, gas: false, brake: false };
+
+  private think(c: Car, h: number): Controls {
+    const t = this.track, s = t.wrap(c.dist), i = t.index(s);
+    const look = t.k[t.index(s + 25)];
+    let target = c.lane + clamp(look * 260, -3, 3);
+    let vmax = t.ideal[t.index(s + c.v * 0.1)] * c.skill;
+
+    // Diferença de ritmo suave para manter a corrida disputada.
+    let top = 70 * c.skill;
+    if (!c.isPlayer) top *= 1 + clamp((this.player.dist - c.dist) / 4000, -0.05, 0.04);
+    if (c.finish) top = 40;
+    vmax = Math.min(vmax, top);
+
+    // Pit stop: na volta planejada, ou antes se faltar combustível.
+    const lap = Math.floor(c.dist / t.length) + 1;
+    const wants = !c.finish && c.dist > 0 && !c.served && lap <= LAPS &&
+      ((lap === c.pitLap && c.fuel < 0.8) || c.fuel < 1.04 / TANK_LAPS);
+    if (wants && s > PIT.start - 45 && s < PIT.box + 10) {
+      target = PIT.lane;
+      vmax = Math.min(vmax, Math.sqrt(PIT_SPEED ** 2 + 2 * 14 * Math.max(0, PIT.start + 15 - s)));
+    } else if (c.served && s < PIT.end - 40) target = PIT.lane;
+
+    // Desvia de quem está logo à frente.
+    if (target < ROAD_HALF) {
+      for (const o of this.cars) {
+        const gap = o.dist - c.dist;
+        if (o === c || gap < 0 || gap > 8 + c.v * 0.5 || Math.abs(o.x - c.x) > 2.7 || o.v > c.v + 2) continue;
+        target = o.x + (o.x > 0 ? -3.6 : 3.6);
+        if (gap < 6.5 && Math.abs(o.x - c.x) < 2) vmax = Math.min(vmax, o.v);
+      }
+      target = clamp(target, -5.4, 5.4);
+    }
+
+    // Compensa o empurrão da curva e corrige até o alvo.
+    const hold = (PUSH * t.k[i] * c.v * c.v) / STEER;
+    this.ai.steer = clamp(hold + (target - c.x) * 0.22, -1, 1);
+    this.ai.gas = c.v < vmax;
+    this.ai.brake = c.v > vmax + 2.5;
+
+    const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
+    if (straight && !wants && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    return this.ai;
+  }
+
+  private move(c: Car, ctl: Controls, autoGear: boolean, h: number): void {
+    const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist);
+    c.bump = Math.max(0, c.bump - h);
+    const pit = this.inPit(c);
+    if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
+
+    if (c.refuel) {
+      c.v = 0; c.steer = 0; c.braking = true;
+      c.x += (PIT.lane - c.x) * Math.min(1, h * 5);
+      c.fuel = Math.min(1, c.fuel + 0.2 * h);
+      // Sai com o tanque cheio, ou antes se a pessoa apertar o acelerador de novo.
+      const early = c.isPlayer && !this.demo && ctl.gas && !this.gasWas && c.fuel > 0.15;
+      if (c.fuel >= 1 || early) {
+        c.refuel = false;
+        if (c.isPlayer) this.events.push('pitOut');
+      }
+      return;
+    }
+    if (pit && !c.served && !c.finish && s > PIT.box - 4 && s < PIT.box + 6 && c.fuel < 0.95) {
+      c.refuel = c.served = true;
+      c.gear = 1; c.nitroT = 0;
+      if (c.isPlayer) this.events.push('pitIn');
+      return;
+    }
+
+    c.nitroT = Math.max(0, c.nitroT - h);
+    const nitro = c.nitroT > 0;
+    const gas = (ctl.gas || nitro) && !ctl.brake;
+    c.braking = ctl.brake;
+
+    if (autoGear) {
+      if (c.gear < 5 && c.v > GEAR_TOP[c.gear - 1] * 0.95) c.gear++;
+      else if (c.gear > 1 && c.v < GEAR_TOP[c.gear - 2] * 0.78) c.gear--;
+    }
+
+    const rpm = c.v / GEAR_TOP[c.gear - 1];
+    let a = -DRAG * c.v * c.v;
+    if (gas && (c.fuel > 0 || c.v < RESERVE_SPEED)) {
+      const low = c.gear === 1 ? 1 : 0.3 + rpm;
+      const curve = rpm < 0.7 ? Math.min(1, low) : rpm < 1 ? 1 - (rpm - 0.7) * 0.9 : Math.max(0, 0.73 - (rpm - 1) * 18);
+      a += GEAR_ACC[c.gear - 1] * curve;
+      if (nitro) a += Math.max(0, 13 * (1 - c.v / 90));
+    } else a -= 2.2;
+    if (rpm > 1.05 && !nitro) a -= 7;
+    if (ctl.brake) a -= 22;
+
+    c.offroad = !pit && Math.abs(c.x) > CURB;
+    if (c.offroad && c.v > 20) a -= 6 + (c.v - 20) * 0.45;
+    if (pit && c.v > PIT_SPEED) a -= 30;
+    if (c.fuel <= 0 && c.v > RESERVE_SPEED) a -= 6;
+    // Subidas e descidas.
+    a -= t.ty[i] * 9;
+
+    c.v = Math.max(0, c.v + a * h);
+    if (c.fuel > 0 && !c.finish) {
+      const burn = (gas ? 1 : 0.25) * (nitro ? 1.6 : 1);
+      c.fuel = Math.max(0, c.fuel - (burn * c.v * h) / (t.length * TANK_LAPS));
+    }
+
+    c.steer += (clamp(ctl.steer, -1, 1) - c.steer) * Math.min(1, h * 9);
+    const grip = Math.min(1, c.v / 16);
+    c.x += (c.steer * STEER * grip - PUSH * k * c.v * c.v) * h;
+    if (Math.abs(c.x) > WALL) {
+      c.x = Math.sign(c.x) * WALL;
+      c.v = Math.max(Math.min(c.v, 8), c.v - 18 * h);
+    }
+
+    const old = c.dist;
+    c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
+    const L = t.length;
+    if (c.dist >= L * (c.lapsDone + 1) && !c.finish) {
+      // Instante exato em que cruzou a linha.
+      const at = this.time - h * ((c.dist - L * (c.lapsDone + 1)) / (c.dist - old));
+      const lapTime = at - c.lapStart;
+      if (!c.bestLap || lapTime < c.bestLap) c.bestLap = lapTime;
+      c.lapStart = at;
+      c.lapsDone++;
+      if (c.lapsDone === LAPS) c.finish = at;
+      if (c.isPlayer) this.events.push(c.finish ? 'finish' : c.lapsDone === LAPS - 1 ? 'lastLap' : 'lap');
+    }
+  }
+
+  private collide(): void {
+    const L = this.track.length;
+    for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) {
+      const a = this.cars[i], b = this.cars[j];
+      let gap = b.dist - a.dist;
+      gap -= Math.round(gap / L) * L; // retardatários também colidem
+      const dx = b.x - a.x;
+      const oy = CAR_LEN - Math.abs(gap), ox = CAR_WID - Math.abs(dx);
+      if (oy <= 0 || ox <= 0) continue;
+      if (ox < oy * 0.6) {
+        const push = (ox / 2) * (dx >= 0 ? 1 : -1);
+        a.x -= push; b.x += push;
+      } else {
+        const front = gap >= 0 ? b : a, back = gap >= 0 ? a : b;
+        back.dist -= oy;
+        if (back.v > front.v) {
+          const mean = (back.v + front.v) / 2;
+          front.v = front.refuel ? 0 : Math.min(mean + 1.5, front.v + 6);
+          back.v = Math.max(0, mean - 2);
+        }
+      }
+      if ((a.isPlayer || b.isPlayer) && this.player.bump <= 0) {
+        this.player.bump = 0.35;
+        this.events.push('bump');
+      }
+    }
+  }
+}

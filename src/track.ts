@@ -1,0 +1,161 @@
+// Pista: traçado, amostragem e terreno. Não depende do navegador, então roda nos testes.
+import { CatmullRomCurve3, Vector3 } from 'three';
+
+export const ROAD_HALF = 7;
+export const CURB = 8;
+export const SHOULDER = 14.5;
+export const SKIRT = 22;
+/** Limite lateral do carro. */
+export const WALL = 13;
+
+/** Pit lane à direita, logo depois da linha de largada (metros a partir da linha). */
+export const PIT = { start: 60, end: 270, box: 170, lane: 11.2, inner: 8.2 };
+
+/** Física de curva: empurrão lateral = PUSH * curvatura * v². STEER = velocidade lateral máxima. */
+export const PUSH = 0.22;
+export const STEER = 11;
+
+// x (leste), y (altura), z (sul). O mar fica a leste, à direita da reta principal.
+const POINTS: [number, number, number][] = [
+  [300, 5, 190], [300, 5, 60], [300, 5, -80], [294, 6, -220], [250, 9, -335], [150, 13, -388],
+  [55, 15, -340], [10, 14, -245], [-55, 13, -175], [-150, 15, -190], [-250, 20, -268], [-350, 24, -245],
+  [-392, 24, -150], [-340, 20, -50], [-245, 16, 10], [-195, 14, 95], [-240, 13, 190], [-325, 15, 275],
+  [-318, 16, 370], [-220, 13, 412], [-115, 9, 365], [-30, 7, 285], [60, 6, 262], [130, 6, 325],
+  [205, 5, 398], [280, 5, 370], [300, 5, 285],
+];
+
+const STEP = 2;
+
+export interface Sample { x: number; y: number; z: number; tx: number; ty: number; tz: number; k: number; }
+
+export class Track {
+  readonly length: number;
+  readonly n: number;
+  readonly ds: number;
+  readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array;
+  readonly tx: Float32Array; readonly ty: Float32Array; readonly tz: Float32Array;
+  /** Curvatura com sinal: positivo vira para a direita. */
+  readonly k: Float32Array;
+  /** Velocidade ideal em cada ponto, já contando a distância de frenagem. */
+  readonly ideal: Float32Array;
+
+  constructor() {
+    const curve = new CatmullRomCurve3(POINTS.map((p) => new Vector3(...p)), true, 'centripetal');
+    curve.arcLengthDivisions = 3000;
+    this.length = curve.getLength();
+    const n = (this.n = Math.round(this.length / STEP));
+    this.ds = this.length / n;
+    const f = () => new Float32Array(n);
+    this.px = f(); this.py = f(); this.pz = f();
+    this.tx = f(); this.ty = f(); this.tz = f();
+    this.k = f(); this.ideal = f();
+
+    const v = new Vector3();
+    for (let i = 0; i < n; i++) {
+      curve.getPointAt(i / n, v);
+      this.px[i] = v.x; this.py[i] = v.y; this.pz[i] = v.z;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = (i + n - 1) % n, b = (i + 1) % n;
+      v.set(this.px[b] - this.px[a], this.py[b] - this.py[a], this.pz[b] - this.pz[a]).normalize();
+      this.tx[i] = v.x; this.ty[i] = v.y; this.tz[i] = v.z;
+    }
+    const raw = f();
+    for (let i = 0; i < n; i++) {
+      const a = (i + n - 1) % n, b = (i + 1) % n;
+      // direita = tangente x cima = (-tz, 0, tx)
+      raw[i] = ((this.tx[b] - this.tx[a]) * -this.tz[i] + (this.tz[b] - this.tz[a]) * this.tx[i]) / (2 * this.ds);
+    }
+    const w = 8;
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = -w; j <= w; j++) sum += raw[(i + j + n) % n];
+      this.k[i] = sum / (2 * w + 1);
+    }
+    for (let i = 0; i < n; i++) {
+      this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86) / (PUSH * Math.max(1e-5, Math.abs(this.k[i])))));
+    }
+    // Duas passagens de trás para frente, frenando a 14 m/s².
+    for (let i = 2 * n - 1; i >= 0; i--) {
+      const a = i % n, b = (i + 1) % n;
+      this.ideal[a] = Math.min(this.ideal[a], Math.sqrt(this.ideal[b] ** 2 + 2 * 14 * this.ds));
+    }
+  }
+
+  wrap(s: number): number {
+    const m = s % this.length;
+    return m < 0 ? m + this.length : m;
+  }
+
+  index(s: number): number {
+    return Math.floor(this.wrap(s) / this.ds) % this.n;
+  }
+
+  /** Centro da pista em s, interpolado. */
+  at(s: number, out: Sample): Sample {
+    const u = this.wrap(s) / this.ds;
+    const i = Math.floor(u) % this.n, j = (i + 1) % this.n, f = u - Math.floor(u), g = 1 - f;
+    out.x = this.px[i] * g + this.px[j] * f;
+    out.y = this.py[i] * g + this.py[j] * f;
+    out.z = this.pz[i] * g + this.pz[j] * f;
+    out.tx = this.tx[i] * g + this.tx[j] * f;
+    out.ty = this.ty[i] * g + this.ty[j] * f;
+    out.tz = this.tz[i] * g + this.tz[j] * f;
+    out.k = this.k[i] * g + this.k[j] * f;
+    return out;
+  }
+}
+
+export const newSample = (): Sample => ({ x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 1, k: 0 });
+
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** Terreno em grade, que acompanha a altura da pista e desce para o mar a leste. */
+export class Terrain {
+  static readonly CELL = 14;
+  static readonly MIN_X = -602; static readonly MIN_Z = -616;
+  readonly nx = 74; readonly nz = 89; // vértices
+  readonly h: Float32Array;
+
+  constructor(track: Track) {
+    this.h = new Float32Array(this.nx * this.nz);
+    const every = 5;
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
+      const x = Terrain.MIN_X + i * Terrain.CELL, z = Terrain.MIN_Z + j * Terrain.CELL;
+      let sw = 0, sy = 0, best = Infinity;
+      for (let t = 0; t < track.n; t += every) {
+        const dx = track.px[t] - x, dz = track.pz[t] - z, d2 = dx * dx + dz * dz;
+        if (d2 < best) best = d2;
+        const w = 1 / (d2 + 20) ** 2;
+        sw += w; sy += w * track.py[t];
+      }
+      const d = Math.sqrt(best);
+      let h = sy / sw - 1.9;
+      const noise = 0.5 + 0.28 * Math.sin(x * 0.021 + z * 0.009) + 0.22 * Math.sin(z * 0.027 - x * 0.013 + 1.7);
+      h += smooth(30, 190, d) * (8 + 62 * noise * noise);
+      const coast = 345 + 9 * Math.sin(z * 0.017);
+      h += (-9 - h) * smooth(coast - 18, coast + 45, x);
+      this.h[j * this.nx + i] = h;
+    }
+  }
+
+  /** Mesma triangulação usada na malha. */
+  at(x: number, z: number): number {
+    const u = Math.min(this.nx - 1.001, Math.max(0, (x - Terrain.MIN_X) / Terrain.CELL));
+    const v = Math.min(this.nz - 1.001, Math.max(0, (z - Terrain.MIN_Z) / Terrain.CELL));
+    const i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, o = j * this.nx + i;
+    const a = this.h[o], b = this.h[o + 1], c = this.h[o + this.nx], d = this.h[o + this.nx + 1];
+    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  }
+}
+
+/** Altura do acostamento em relação ao centro da pista. */
+export function shoulderDrop(off: number): number {
+  const a = Math.abs(off);
+  if (a <= CURB) return 0;
+  if (a <= SHOULDER) return (-0.25 * (a - CURB)) / (SHOULDER - CURB);
+  return -0.25 - (3.75 * (a - SHOULDER)) / (SKIRT - SHOULDER);
+}

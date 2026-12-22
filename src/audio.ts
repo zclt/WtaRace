@@ -1,0 +1,70 @@
+// Som gerado na hora (sem arquivos): motor, atrito e avisos.
+export class Sound {
+  muted = false;
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private engine!: GainNode;
+  private low!: BiquadFilterNode;
+  private osc: OscillatorNode[] = [];
+  private noise!: GainNode;
+
+  /** Só pode começar depois de uma tecla ou clique. */
+  start(): void {
+    if (this.ctx) { void this.ctx.resume(); return; }
+    try { this.ctx = new AudioContext({ latencyHint: 'balanced' }); } catch { return; }
+    const c = this.ctx;
+    this.master = c.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master.connect(c.destination);
+    this.low = c.createBiquadFilter();
+    this.low.type = 'lowpass';
+    this.engine = c.createGain();
+    this.engine.gain.value = 0;
+    this.low.connect(this.engine).connect(this.master);
+    for (const type of ['sawtooth', 'square'] as const) {
+      const o = c.createOscillator();
+      o.type = type; o.connect(this.low); o.start();
+      this.osc.push(o);
+    }
+    const buf = c.createBuffer(1, c.sampleRate, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = c.createBufferSource(), f = c.createBiquadFilter();
+    n.buffer = buf; n.loop = true;
+    f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.6;
+    this.noise = c.createGain();
+    this.noise.gain.value = 0;
+    n.connect(f).connect(this.noise).connect(this.master);
+    n.start();
+  }
+
+  toggle(): void {
+    this.muted = !this.muted;
+    if (this.ctx) this.master.gain.value = this.muted ? 0 : 0.5;
+  }
+
+  drive(on: boolean, rpm: number, gas: boolean, rough: number): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, hz = 48 + rpm * 125;
+    this.osc[0].frequency.setTargetAtTime(hz, t, 0.04);
+    this.osc[1].frequency.setTargetAtTime(hz * 0.503, t, 0.04);
+    this.low.frequency.setTargetAtTime(300 + rpm * 1100 + (gas ? 500 : 0), t, 0.06);
+    this.engine.gain.setTargetAtTime(on ? (gas ? 0.13 : 0.08) : 0, t, 0.08);
+    this.noise.gain.setTargetAtTime(on ? rough : 0, t, 0.06);
+  }
+
+  tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz): void {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(hz, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.master);
+    o.start(t); o.stop(t + dur);
+  }
+
+  tune(notes: number[], step = 0.12): void {
+    notes.forEach((n, i) => this.tone(n, step * 1.6, i * step));
+  }
+}
