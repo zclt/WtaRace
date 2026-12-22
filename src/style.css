@@ -22,6 +22,7 @@ html, body { height: 100%; overflow: hidden; background: #cfeefa; color: #fff; f
 #msg { position: absolute; top: 20%; width: 100%; text-align: center; font-size: clamp(48px, 9vw, 110px); font-weight: 900; font-style: italic; color: #ffd23f; -webkit-text-stroke: 3px #1c1e26; paint-order: stroke fill; }
 #hint { position: absolute; bottom: 24px; left: 16px; max-width: calc(100% - 340px); background: #e8412f; border-radius: 8px; padding: 10px 16px; }
 #hint:empty { display: none; }
+#trackNote:empty { display: none; }
 #fps { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); background: #000c; padding: 3px 10px; font-size: 13px; border-radius: 4px; }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding: 5vh 2vw 5vh 6vw; width: min(620px, 100%); background: #14323fe6; overflow: auto; }
 h1 { font-size: clamp(52px, 8vw, 92px); line-height: 0.9; font-weight: 900; font-style: italic; color: #ffd23f; }

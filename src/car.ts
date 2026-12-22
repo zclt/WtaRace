@@ -2,7 +2,7 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial } from 'three';
 import { Geo, mix } from './geo.ts';
 import type { Car } from './sim.ts';
-import { newSample, shoulderDrop, type Track } from './track.ts';
+import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
 
 const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
 const red = new MeshBasicMaterial({ color: 0xff2a1a });
@@ -24,12 +24,23 @@ function headlights(): BufferGeometry {
   return g;
 }
 let brakeGeo: BufferGeometry | null = null;
+let sprayGeo: BufferGeometry | null = null;
+/** Neve levantada pelas rodas de trás. */
+function spray(): BufferGeometry {
+  const g = new Geo().place(0, 0, 0);
+  for (const s of [-1, 1]) for (let i = 0; i < 26; i++) {
+    // Pelotas pequenas em leque: quanto mais longe do pneu, mais altas e abertas.
+    const f = (i + 1) / 26, a = (i * 0.618) % 1, b = (i * 0.414) % 1, r = 0.09 + 0.13 * ((i * 0.732) % 1);
+    g.box(s * (0.9 + (a - 0.35) * f * 1.6), 0.05 + b * f * 1.5, -1.9 - f * 2.6, r, r, r, [0xffffff, 0xe6e4f6, 0xfbe9e4][i % 3], { tw: r * 0.5, td: r * 0.5, lit: false });
+  }
+  return g.build();
+}
 let flameGeo: BufferGeometry | null = null;
 
-function body(color: number, night: boolean): BufferGeometry {
-  const g = new Geo(night ? [0.74, 0.76, 0.92] : undefined).place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
+function body(color: number, night: boolean, snow: boolean): BufferGeometry {
+  const g = new Geo(night ? [0.74, 0.76, 0.92] : snow ? [0.98, 0.9, 0.94] : undefined).place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
   // Sombra simples no chão
-  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], night ? 0x0d0e18 : 0x24262e, [0, -50, 0], false);
+  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], night ? 0x0d0e18 : snow ? 0x2c2d42 : 0x24262e, [0, -50, 0], false);
   g.box(0, 0.24, 0, 1.92, 0.3, 4.3, dark, { tw: 1.96, td: 4.4 });
   g.box(0, 0.54, -0.95, 1.94, 0.34, 2.4, color, { tw: 1.76, td: 2.2, tz: 0.05 }); // traseira
   g.box(0, 0.54, 1.2, 1.94, 0.2, 2, color, { tw: 1.7, td: 1.7, tz: -0.15 }); // capô
@@ -54,11 +65,13 @@ export class CarView {
   readonly root = new Group();
   private readonly brake: Mesh;
   private readonly flame: Mesh;
+  private readonly spray: Mesh | null = null;
   private yaw = 0;
 
   private readonly night: boolean;
 
-  constructor(color: number, night = false) {
+  constructor(color: number, theme: TrackDef['theme'] = 'coast') {
+    const night = theme === 'city', snow = theme === 'snow';
     this.night = night;
     if (!brakeGeo) {
       const g = new Geo().place(0, 0, 0);
@@ -73,11 +86,15 @@ export class CarView {
     }
     this.brake = new Mesh(brakeGeo, red);
     this.flame = new Mesh(flameGeo!, paint);
-    this.root.add(new Mesh(body(color, night), paint), this.brake, this.flame);
+    this.root.add(new Mesh(body(color, night, snow), paint), this.brake, this.flame);
     if (night) {
       const light = new Mesh(beamGeo ??= headlights(), beam);
       light.renderOrder = 14;
       this.root.add(light);
+    }
+    if (snow) {
+      this.spray = new Mesh(sprayGeo ??= spray(), paint);
+      this.root.add(this.spray);
     }
     this.root.rotation.order = 'YXZ';
     this.root.renderOrder = 0;
@@ -88,10 +105,15 @@ export class CarView {
     const shake = car.offroad && car.v > 4 ? Math.sin(time * 55 + car.color) * 0.05 : 0;
     r.position.set(p.x - (p.tz / h) * car.x, p.y + shoulderDrop(car.x) + Math.max(0, shake), p.z + (p.tx / h) * car.x);
     this.yaw += (car.steer * 0.17 * Math.min(1, car.v / 15) - this.yaw) * 0.25;
-    r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw, car.steer * 0.035 + shake * 0.4);
+    r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw - car.skid, car.steer * 0.035 + shake * 0.4);
     // À noite as lanternas ficam sempre acesas e brilham mais na freada.
     this.brake.visible = car.braking || this.night;
     this.brake.material = car.braking ? red : tail;
+    if (this.spray) {
+      this.spray.visible = car.slip > 0.15 && car.v > 6;
+      const k = car.slip * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
+      this.spray.scale.set(1, k, 0.75 + 0.35 * k);
+    }
     this.flame.visible = car.nitroT > 0;
     if (car.nitroT > 0) this.flame.scale.z = 1 + 0.12 * Math.sin(time * 60);
   }

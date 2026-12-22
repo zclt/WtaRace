@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Track, TRACKS } from '../src/track.ts';
+import { PIT, SNOW, Track, TRACKS } from '../src/track.ts';
 import { LAPS, Race } from '../src/sim.ts';
 
 const track = new Track();
@@ -74,4 +74,46 @@ test('resultado não depende muito do FPS', () => {
   });
   console.log('1ª volta a 60 e 20 FPS', t.map((v) => v.toFixed(2)).join(' / '));
   assert.ok(Math.abs(t[0] - t[1]) < 2);
+});
+
+test('neve: tira velocidade, demora a obedecer ao volante e some no asfalto', () => {
+  const serra = new Track(SNOW), patch = SNOW.snow!.find((p) => p.x === 0)!;
+  const cross = (def: typeof SNOW, steer: number) => {
+    const r = new Race(new Track(def)), p = r.player;
+    r.cars.splice(0, 3); r.update(4);
+    p.dist = patch.from - 5; p.x = 0; p.v = 50; p.gear = 4; p.vx = 0; p.steer = 0;
+    r.controls.gas = true; r.controls.steer = steer;
+    let skid = 0, early = 0;
+    for (let i = 0; i < 90; i++) { r.update(1 / 60); skid = Math.max(skid, Math.abs(p.skid)); if (i === 25) early = p.vx; }
+    return { v: p.v, skid, early };
+  };
+  const dry = cross({ ...SNOW, snow: [] }, 0), wet = cross(SNOW, 0);
+  console.log(`saída da mancha: ${(dry.v * 3.6).toFixed(0)} km/h no seco, ${(wet.v * 3.6).toFixed(0)} km/h na neve`);
+  assert.ok(wet.v < dry.v - 5 && wet.skid > 0.05 && dry.skid === 0);
+  assert.ok(cross(SNOW, -1).early > cross({ ...SNOW, snow: [] }, -1).early + 1, 'volante deveria responder menos');
+  const r = new Race(serra); r.update(4);
+  r.player.slip = 1; r.player.dist = 150; r.player.v = 30;
+  for (let i = 0; i < 120; i++) r.update(1 / 60);
+  assert.equal(r.player.slip, 0);
+});
+
+test('neve: longe da largada e do box, e manchas parciais deixam asfalto livre', () => {
+  const serra = new Track(SNOW);
+  for (const p of SNOW.snow!) {
+    assert.ok(p.from > PIT.end + 30 && p.to < serra.length - 60);
+    if (p.x) for (let s = p.from; s <= p.to; s++) assert.ok(!serra.snowAt(s, -Math.sign(p.x) * 2), `sem saída em s=${s}`);
+  }
+});
+
+for (const def of TRACKS) test(def.name + ': a pessoa abastece no lado do box, e só nele', () => {
+  const side = def.pitSide ?? 1;
+  assert.equal(side, def === SNOW ? -1 : 1);
+  for (const x of [11, -11]) {
+    const r = new Race(new Track(def)), p = r.player;
+    r.cars.splice(0, 3); r.update(4);
+    p.dist = PIT.start + 5; p.x = x; p.v = 15; p.fuel = 0.3; r.controls.gas = true;
+    let stopped = false;
+    for (let i = 0; i < 900; i++) { if (!p.refuel) p.x = x; r.update(1 / 60); stopped ||= p.refuel; }
+    assert.equal(stopped, x * side > 0);
+  }
 });

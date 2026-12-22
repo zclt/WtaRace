@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { PIT, PUSH, ROAD_HALF, CURB, STEER, Track, WALL } from './track.ts';
+import { PIT, PUSH, ROAD_HALF, CURB, SNOW_GRIP, STEER, Track, WALL } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -33,6 +33,12 @@ export interface Car {
   nitroT: number;
   braking: boolean;
   offroad: boolean;
+  /** Neve sob os pneus, de 0 a 1. */
+  slip: number;
+  /** Velocidade lateral, que na neve demora a obedecer ao volante. */
+  vx: number;
+  /** Traseira escapando (radianos), para o desenho. */
+  skid: number;
   /** Parado no box, abastecendo. */
   refuel: boolean;
   /** Já foi atendido nesta passagem pelo pit lane. */
@@ -65,9 +71,11 @@ export class Race {
   private gasWas = false;
   private seed = 7;
   readonly track: Track;
+  private readonly pace: number;
 
   constructor(track: Track) {
     this.track = track;
+    this.pace = track.def.rivalPace ?? 1;
     const grid: [string, number, number, number, number, number][] = [
       // nome, cor, ritmo, faixa, volta do pit, posição no grid
       ['Bia Maré', 0x19b5c9, 1.05, -3.2, 3, 0],
@@ -79,7 +87,7 @@ export class Race {
       this.cars.push({
         name, color, skill, lane, pitLap, isPlayer: slot === 3,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0,
       });
     }
     this.player = this.cars[3];
@@ -108,7 +116,7 @@ export class Race {
 
   inPit(c: Car): boolean {
     const s = this.track.wrap(c.dist);
-    return s > PIT.start && s < PIT.end && c.x > PIT.inner && c.dist > 0;
+    return s > PIT.start && s < PIT.end && c.x * this.track.pitSide > PIT.inner && c.dist > 0;
   }
 
   rpm(c: Car): number { return clamp(c.v / GEAR_TOP[c.gear - 1], 0, 1.15); }
@@ -154,10 +162,10 @@ export class Race {
   private readonly ai: Controls = { steer: 0, gas: false, brake: false };
 
   private think(c: Car, h: number): Controls {
-    const t = this.track, s = t.wrap(c.dist), i = t.index(s);
+    const t = this.track, s = t.wrap(c.dist), i = t.index(s), pitLane = PIT.lane * t.pitSide;
     const look = t.k[t.index(s + 25)];
     let target = c.lane + clamp(look * 260, -3, 3);
-    let vmax = t.ideal[t.index(s + c.v * 0.1)] * c.skill;
+    let vmax = t.ideal[t.index(s + c.v * 0.1)] * c.skill * (c.isPlayer ? 1 : this.pace);
 
     // Diferença de ritmo suave para manter a corrida disputada.
     let top = 70 * c.skill;
@@ -170,12 +178,24 @@ export class Race {
     const wants = !c.finish && c.dist > 0 && !c.served && lap <= LAPS &&
       ((lap === c.pitLap && c.fuel < 0.8) || c.fuel < 1.04 / TANK_LAPS);
     if (wants && s > PIT.start - 45 && s < PIT.box + 10) {
-      target = PIT.lane;
+      target = pitLane;
       vmax = Math.min(vmax, Math.sqrt(PIT_SPEED ** 2 + 2 * 14 * Math.max(0, PIT.start + 15 - s)));
-    } else if (c.served && s < PIT.end - 40) target = PIT.lane;
+    } else if (c.served && s < PIT.end - 40) target = pitLane;
+
+    // Mancha que cobre só um lado: passa pelo asfalto livre. Às vezes o piloto não vê a tempo.
+    const patches = t.def.snow ?? [];
+    let snowAhead = false;
+    for (let n = 0; n < patches.length; n++) {
+      const p = patches[n], ahead = t.wrap(p.from - s);
+      if (ahead > 25 + c.v * 1.3 && (s < p.from || s > p.to)) continue;
+      snowAhead = true;
+      if (p.x === 0 || target === pitLane || (n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) continue;
+      const lane = p.x - Math.sign(p.x) * (p.w + 1.9);
+      target = p.x > 0 ? Math.min(target, lane) : Math.max(target, lane);
+    }
 
     // Desvia de quem está logo à frente.
-    if (target < ROAD_HALF) {
+    if (Math.abs(target) < ROAD_HALF) {
       for (const o of this.cars) {
         const gap = o.dist - c.dist;
         if (o === c || gap < 0 || gap > 8 + c.v * 0.5 || Math.abs(o.x - c.x) > 2.7 || o.v > c.v + 2) continue;
@@ -192,7 +212,7 @@ export class Race {
     this.ai.brake = c.v > vmax + 2.5;
 
     const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
-    if (straight && !wants && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    if (straight && !wants && !snowAhead && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
     return this.ai;
   }
 
@@ -203,8 +223,8 @@ export class Race {
     if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
 
     if (c.refuel) {
-      c.v = 0; c.steer = 0; c.braking = true;
-      c.x += (PIT.lane - c.x) * Math.min(1, h * 5);
+      c.v = 0; c.steer = 0; c.slip = 0; c.skid = 0; c.braking = true;
+      c.x += (PIT.lane * t.pitSide - c.x) * Math.min(1, h * 5);
       c.fuel = Math.min(1, c.fuel + 0.2 * h);
       // Sai com o tanque cheio, ou antes se a pessoa apertar o acelerador de novo.
       const early = c.isPlayer && !this.demo && ctl.gas && !this.gasWas && c.fuel > 0.15;
@@ -231,16 +251,23 @@ export class Race {
       else if (c.gear > 1 && c.v < GEAR_TOP[c.gear - 2] * 0.78) c.gear--;
     }
 
+    // Neve: entra rápido, com um tranco para o lado, e os pneus demoram um pouco a limpar.
+    const snow = !pit && t.snowAt(s, c.x);
+    if (snow && c.slip === 0) c.vx += (c.steer > 0.1 ? 1 : c.steer < -0.1 ? -1 : c.x > 0 ? -1 : 1) * 3 * Math.min(1, c.v / 45);
+    c.slip += ((snow ? 1 : 0) - c.slip) * Math.min(1, h * (snow ? 9 : 3.5));
+    if (!snow && c.slip < 0.04) c.slip = 0;
+
     const rpm = c.v / GEAR_TOP[c.gear - 1];
     let a = -DRAG * c.v * c.v;
     if (gas && (c.fuel > 0 || c.v < RESERVE_SPEED)) {
       const low = c.gear === 1 ? 1 : 0.3 + rpm;
       const curve = rpm < 0.7 ? Math.min(1, low) : rpm < 1 ? 1 - (rpm - 0.7) * 0.9 : Math.max(0, 0.73 - (rpm - 1) * 18);
-      a += GEAR_ACC[c.gear - 1] * curve * (c.isPlayer ? 1 : RIVAL_ENGINE);
-      if (nitro) a += Math.max(0, 13 * (1 - c.v / 90));
+      a += GEAR_ACC[c.gear - 1] * curve * (c.isPlayer ? 1 : RIVAL_ENGINE * this.pace) * (1 - 0.6 * c.slip);
+      if (nitro) a += Math.max(0, 13 * (1 - c.v / 90)) * (1 - 0.6 * c.slip);
     } else a -= 2.2;
     if (rpm > 1.05 && !nitro) a -= 7;
-    if (ctl.brake) a -= 22;
+    if (ctl.brake) a -= 22 * (1 - 0.5 * c.slip);
+    if (c.v > 12) a -= c.slip * (2 + (c.v - 12) * 0.13);
 
     c.offroad = !pit && Math.abs(c.x) > CURB;
     if (c.offroad && c.v > 20) a -= 6 + (c.v - 20) * 0.45;
@@ -257,9 +284,17 @@ export class Race {
 
     c.steer += (clamp(ctl.steer, -1, 1) - c.steer) * Math.min(1, h * 9);
     const grip = Math.min(1, c.v / 16);
-    c.x += (c.steer * STEER * grip - PUSH * k * c.v * c.v) * h;
+    const want = c.steer * STEER * grip * (1 - (1 - SNOW_GRIP) * c.slip) - PUSH * k * c.v * c.v;
+    if (c.slip > 0) {
+      // A traseira balança e o carro continua escorregando para onde já ia.
+      const sway = Math.sin(this.time * 3.4 + c.lane) * Math.min(1, c.v / 45);
+      c.vx += (want + sway * 4 * c.slip - c.vx) * Math.min(1, (h * 2.6) / c.slip);
+      c.skid = c.slip * clamp((want - c.vx) * 0.045 + sway * 0.16, -0.5, 0.5);
+    } else { c.vx = want; c.skid = 0; }
+    c.x += c.vx * h;
     if (Math.abs(c.x) > WALL) {
       c.x = Math.sign(c.x) * WALL;
+      c.vx = 0;
       c.v = Math.max(Math.min(c.v, 8), c.v - 18 * h);
     }
 

@@ -8,7 +8,7 @@ export const SKIRT = 22;
 /** Limite lateral do carro. */
 export const WALL = 13;
 
-/** Pit lane à direita, logo depois da linha de largada (metros a partir da linha). */
+/** Pit lane logo depois da linha de largada (metros a partir da linha). */
 export const PIT = { start: 60, end: 270, box: 170, lane: 11.2, inner: 8.2 };
 
 /** Física de curva: empurrão lateral = PUSH * curvatura * v². STEER = velocidade lateral máxima. */
@@ -20,9 +20,29 @@ type XYZ = [number, number, number];
 export interface TrackDef {
   id: string;
   name: string;
-  theme: 'coast' | 'city';
+  theme: 'coast' | 'city' | 'snow';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
+  /** Aviso mostrado no menu. */
+  note?: string;
+  /** Neve sobre o asfalto. */
+  snow?: SnowPatch[];
+  /** Ritmo dos rivais nesta pista em relação às outras (1 = igual). */
+  rivalPace?: number;
+  /** Lado do pit lane: 1 é a direita (padrão), -1 a esquerda. */
+  pitSide?: 1 | -1;
+}
+
+/** Mancha de neve: trecho em metros a partir da largada, centro lateral e meia largura. */
+export interface SnowPatch { from: number; to: number; x: number; w: number; }
+/** Quanto da força lateral sobra na neve. */
+export const SNOW_GRIP = 0.6;
+
+/** Bordas esquerda e direita da mancha em s, ou null fora dela. Desenho e física usam a mesma forma. */
+export function snowEdges(p: SnowPatch, s: number): [number, number] | null {
+  if (s < p.from || s > p.to) return null;
+  const end = Math.min(1, Math.min(s - p.from, p.to - s) / 9), w = p.w * Math.sqrt(end);
+  return [Math.max(-CURB, p.x - w + 0.5 * Math.sin(s * 0.45)), Math.min(CURB, p.x + w + 0.5 * Math.sin(s * 0.37 + 2))];
 }
 
 // O mar fica a leste, à direita da reta principal.
@@ -73,7 +93,26 @@ export const CITY: TrackDef = {
     [-60, 4, 390, 120], [40, 4, 330, 120], [300, 4, 330, 55],
   ]),
 };
-export const TRACKS: TrackDef[] = [COAST, CITY];
+/** Sobe do vale até o passo, a leste, e desce em ondas de volta à vila. */
+export const SNOW: TrackDef = {
+  id: 'serra', name: 'Serra da Aurora', theme: 'snow', rivalPace: 0.98, pitSide: -1,
+  note: 'Cuidado com a neve na pista: o carro derrapa e perde velocidade. Desvie quando houver asfalto livre.',
+  points: [
+    [-430, 14, -150], [-430, 14, -30], [-430, 15, 90], [-428, 20, 200], [-390, 31, 310], [-290, 40, 370],
+    [-185, 52, 340], [-130, 56, 245], [-125, 46, 140], [-65, 53, 55], [35, 67, 45], [110, 80, 115],
+    [125, 88, 220], [170, 85, 320], [250, 74, 340], [305, 62, 265], [300, 50, 160], [275, 47, 50],
+    [290, 57, -60], [270, 45, -170], [190, 33, -235], [90, 27, -205], [0, 37, -150], [-90, 30, -180],
+    [-130, 19, -270], [-210, 13, -345], [-315, 12, -355], [-405, 13, -310], [-430, 14, -235],
+  ],
+  // Centro 0 cobre a pista toda; ±4 deixa livre o outro lado.
+  snow: [
+    { from: 360, to: 415, x: 4, w: 4.2 }, { from: 610, to: 665, x: 0, w: 11 }, { from: 850, to: 900, x: -4, w: 4.2 },
+    { from: 1115, to: 1170, x: 4, w: 4.2 }, { from: 1345, to: 1400, x: 0, w: 11 }, { from: 1700, to: 1760, x: 4, w: 4.2 },
+    { from: 1890, to: 1940, x: 0, w: 11 }, { from: 2060, to: 2110, x: -4, w: 4.2 }, { from: 2325, to: 2380, x: 4, w: 4.2 },
+    { from: 2600, to: 2655, x: -4, w: 4.2 }, { from: 2790, to: 2845, x: 0, w: 11 },
+  ],
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW];
 
 const STEP = 2;
 
@@ -91,9 +130,11 @@ export class Track {
   readonly ideal: Float32Array;
 
   readonly def: TrackDef;
+  readonly pitSide: 1 | -1;
 
   constructor(def: TrackDef = COAST) {
     this.def = def;
+    this.pitSide = def.pitSide ?? 1;
     const curve = new CatmullRomCurve3(def.points.map((p) => new Vector3(...p)), true, 'centripetal');
     curve.arcLengthDivisions = 3000;
     this.length = curve.getLength();
@@ -127,7 +168,9 @@ export class Track {
       this.k[i] = sum / (2 * w + 1);
     }
     for (let i = 0; i < n; i++) {
-      this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86) / (PUSH * Math.max(1e-5, Math.abs(this.k[i])))));
+      // Curva quase toda coberta de neve pede entrada mais lenta.
+      const grip = [-5, 0, 5].filter((x) => this.snowAt(i * this.ds, x)).length > 1 ? SNOW_GRIP : 1;
+      this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86 * grip) / (PUSH * Math.max(1e-5, Math.abs(this.k[i])))));
     }
     // Duas passagens de trás para frente, frenando a 14 m/s².
     for (let i = 2 * n - 1; i >= 0; i--) {
@@ -139,6 +182,15 @@ export class Track {
   wrap(s: number): number {
     const m = s % this.length;
     return m < 0 ? m + this.length : m;
+  }
+
+  /** Há neve sobre o asfalto neste ponto? */
+  snowAt(s: number, x: number): boolean {
+    for (const p of this.def.snow ?? []) {
+      const e = snowEdges(p, s);
+      if (e) return x > e[0] && x < e[1];
+    }
+    return false;
   }
 
   index(s: number): number {
@@ -189,6 +241,12 @@ export class Terrain {
       const d = Math.sqrt(best);
       let h = sy / sw - 1.9;
       if (track.def.theme === 'city') { this.h[j * this.nx + i] = h; continue; }
+      if (track.def.theme === 'snow') {
+        // Montanhas com cristas agudas
+        const ridge = 1 - Math.abs(Math.sin(x * 0.013 + 1.3 * Math.sin(z * 0.011))), bump = Math.sin(x * 0.05 + z * 0.031) * Math.sin(z * 0.047);
+        this.h[j * this.nx + i] = h + smooth(26, 170, d) * (12 + 78 * ridge + 9 * bump);
+        continue;
+      }
       const noise = 0.5 + 0.28 * Math.sin(x * 0.021 + z * 0.009) + 0.22 * Math.sin(z * 0.027 - x * 0.013 + 1.7);
       h += smooth(30, 190, d) * (8 + 62 * noise * noise);
       const coast = 345 + 9 * Math.sin(z * 0.017);

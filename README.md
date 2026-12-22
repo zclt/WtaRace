@@ -1,7 +1,7 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em duas pistas: Costa do Coqueiral
-(litoral, de dia) e Cidade Lua Cheia (cidade, à noite). A pista é escolhida no menu.
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em três pistas: Costa do Coqueiral
+(litoral, de dia), Cidade Lua Cheia (cidade, à noite) e Serra da Aurora (montanhas geladas, ao amanhecer). A pista é escolhida no menu.
 
 ## Jogar
 
@@ -18,8 +18,11 @@ Se a pasta `dist` não existir, rode `npm install` e `npm run build`.
 | M | Som |
 | F | Contador de FPS |
 
-O tanque dura cerca de 3 voltas. O BOX fica à direita, logo depois da largada: entre na faixa
+O tanque dura cerca de 3 voltas. O BOX fica logo depois da largada, à direita (na Serra da Aurora, à esquerda): entre na faixa
 de entrada e o carro para sozinho na vaga verde.
+
+Na Serra da Aurora há neve sobre o asfalto: nela o carro derrapa, freia menos e perde velocidade. Placas
+laranja avisam antes. Das 11 manchas, 4 cobrem a pista toda; das outras 7 dá para desviar.
 
 ## Desenvolver
 
@@ -33,6 +36,7 @@ de entrada e o carro para sozinho na vaga verde.
 | `src/sim.ts` | Física, marchas, nitro, combustível, rivais |
 | `src/world.ts` | Cenário comum às pistas e o litoral |
 | `src/city.ts` | Cenário da cidade à noite |
+| `src/snow.ts` | Cenário das montanhas geladas |
 | `src/car.ts` | Modelo do carro |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |

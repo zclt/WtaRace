@@ -11,7 +11,7 @@ test(def.name + ': comprimento, raio mínimo e inclinação da pista', () => {
   console.log(`comprimento ${t.length.toFixed(0)} m, raio mínimo ${(1 / k).toFixed(0)} m, inclinação ${(slope * 100).toFixed(1)}%`);
   assert.ok(t.length > 2300 && t.length < 3400);
   assert.ok(1 / k > 26, 'curva mais fechada que o acostamento');
-  assert.ok(slope < 0.12);
+  assert.ok(slope < (def.theme === 'snow' ? 0.18 : 0.12));
 });
 
 test(def.name + ': trechos diferentes não se encostam', () => {

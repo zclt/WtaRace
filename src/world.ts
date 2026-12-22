@@ -2,7 +2,7 @@
 import {
   CanvasTexture, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, type Object3D,
 } from 'three';
-import { Geo, mix } from './geo.ts';
+import { Geo, mix, type Tone } from './geo.ts';
 import { CURB, newSample, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
 
 const HORIZON = 0xcfeefa;
@@ -28,9 +28,9 @@ export abstract class World {
   protected readonly scene: Scene;
   protected readonly track: Track;
   /** Cor da luz ambiente nas peças do cenário. */
-  protected readonly tone: P;
+  protected readonly tone: Tone;
 
-  constructor(scene: Scene, track: Track, horizon: number, tone: P) {
+  constructor(scene: Scene, track: Track, horizon: number, tone: Tone) {
     this.scene = scene;
     this.track = track;
     this.tone = tone;
@@ -53,8 +53,8 @@ export abstract class World {
   protected span(mesh: Mesh | null, from: number, to: number): void {
     if (mesh) this.spans.push({ mesh, from, to });
   }
-  /** Chamado a cada quadro com a posição do carro na pista. */
-  update(_dist: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
+  /** Chamado a cada quadro com a posição do carro na pista e o relógio do jogo. */
+  update(_dist: number, _time: number): void { /* o litoral mostra tudo o que a câmera alcança */ }
 
   protected add(geo: Geo, mat: MeshBasicMaterial, order: number, parent: Object3D = this.scene): Mesh | null {
     if (geo.empty) return null;
@@ -110,9 +110,12 @@ export abstract class World {
       const inPit = s > PIT.start - 4 && s < PIT.end + 4;
       const box = s > PIT.box - 8 && s < PIT.box + 8;
       const pitGate = s < PIT.start + 26 || s > PIT.end - 26;
-      const colors = [skirt, side, curb, asphalt, dash, asphalt, dash, asphalt,
-        inPit ? (pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230) : curb,
-        inPit ? (box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a) : side, skirt];
+      const colors = [skirt, side, curb, asphalt, dash, asphalt, dash, asphalt, curb, side, skirt];
+      if (inPit) {
+        const right = t.pitSide > 0;
+        colors[right ? 8 : 2] = pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230;
+        colors[right ? 9 : 1] = box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a;
+      }
       for (let c = 0; c < colors.length; c++) {
         g.quad(prev[c], prev[c + 1], next[c + 1], next[c], colors[c], [prev[c][0], -900, prev[c][2]], true,
           light && nextLight && [light[c], light[c + 1], nextLight[c + 1], nextLight[c]]);
@@ -180,7 +183,7 @@ export abstract class World {
 
   protected pitBoxes(colors: [number, number]): void {
     for (let i = 0; i < 4; i++) {
-      this.put(PIT.box - 27 + i * 18, 19.5, (g) => {
+      this.put(PIT.box - 27 + i * 18, 19.5 * this.track.pitSide, (g) => {
         g.box(0, -3, 0, 17, 7.2, 6, colors[i % 2 ? 0 : 1]);
         g.box(0, 4.2, 0.8, 18, 0.5, 8.6, 0xe8412f);
         g.box(0, 0.2, 3, 12, 3, 0.2, 0x2b2f3a);
@@ -227,7 +230,8 @@ export abstract class World {
     }
     this.add(g, this.solid, 2);
     this.gantry(4, -9.5, 9.5, 7.5, `WTA RACE  •  ${this.track.def.name.toUpperCase()}`, '#e8412f', '#ffffff');
-    this.gantry(PIT.start + 8, 8.4, 14.2, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
+    const p = this.track.pitSide;
+    this.gantry(PIT.start + 8, 8.4 * p, 14.2 * p, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
   }
 }
 

@@ -21,6 +21,7 @@ export class Hud {
   setTrack(track: Track): void {
     this.track = track;
     $('trackName').textContent = track.def.name;
+    $('trackNote').textContent = track.def.note ?? '';
     this.base.width = 0;
     const S = this.map.width, pad = 12;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -82,7 +83,8 @@ export class Hud {
       if (p.refuel) hint = `Abastecendo ${Math.round(p.fuel * 100)}%  •  solte e aperte ↑ para sair antes`;
       else if (p.fuel <= 0) hint = 'Sem combustível! Vá devagar até o BOX';
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = 'Siga até a vaga verde';
-      else if (p.fuel < 0.36) hint = 'Combustível baixo: entre no BOX, à direita, depois da largada';
+      else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, depois da largada`;
+      else if (p.slip > 0.3 && p.lapsDone === 0) hint = 'Neve! Corrija o volante com calma';
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = 'Suba a marcha (E)';
     }
     this.set('hint', hint);

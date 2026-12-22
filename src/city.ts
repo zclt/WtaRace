@@ -17,10 +17,10 @@ const WALLS = [0xffffff, 0xffd9c2, 0xc9dcff, 0xe6d2ff, 0xd2f0e4];
 /** Direção da lua: perto do fim da reta principal, que aponta para o norte. */
 const MOON = { az: -Math.PI / 2 + 0.07, el: 0.29 };
 
-const onSky = (az: number, el: number, r: number): P =>
+export const onSky = (az: number, el: number, r: number): P =>
   [Math.cos(az) * Math.cos(el) * r, Math.sin(el) * r, Math.sin(az) * Math.cos(el) * r];
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return [c, c.getContext('2d')!];

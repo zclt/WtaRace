@@ -4,6 +4,7 @@ import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
 import { Race } from './sim.ts';
 import { City } from './city.ts';
+import { Snow } from './snow.ts';
 import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
 import { Coast, type World } from './world.ts';
 import './style.css';
@@ -29,9 +30,9 @@ const stages = new Map<string, Stage>();
 function stageFor(def: TrackDef): Stage {
   let s = stages.get(def.id);
   if (!s) {
-    const track = new Track(def), scene = new Scene(), night = def.theme === 'city';
-    const world = night ? new City(scene, track) : new Coast(scene, track);
-    const views = new Race(track).cars.map((c) => new CarView(c.color, night));
+    const track = new Track(def), scene = new Scene();
+    const world = new { coast: Coast, city: City, snow: Snow }[def.theme](scene, track);
+    const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
     views.forEach((v) => scene.add(v.root));
     stages.set(def.id, (s = { track, scene, world, views }));
   }
@@ -205,14 +206,16 @@ function follow(dt: number): void {
   track.at(p.dist + 9, b);
   const ha = Math.hypot(a.tx, a.tz), hb = Math.hypot(b.tx, b.tz), x = camX * 0.92;
   camera.position.set(a.x - (a.tz / ha) * x, a.y + 3 + shoulderDrop(x), a.z + (a.tx / ha) * x);
-  camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1, b.z + (b.tx / hb) * x);
+  // Na serra a câmera não acompanha toda a inclinação: a ladeira aparece mais.
+  const level = track.def.theme === 'snow' ? (b.y - a.y) * 0.35 : 0;
+  camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1 - level, b.z + (b.tx / hb) * x);
   const fov = 60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0);
   if (Math.abs(fov - camera.fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
     camera.updateProjectionMatrix();
   }
   world.sky.position.copy(camera.position);
-  world.update(p.dist);
+  world.update(p.dist, clockNow);
 }
 
 // ---------- Laço principal ----------
@@ -235,7 +238,7 @@ function frame(now: number): void {
   follow(dt);
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;
-  sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : slide);
+  sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, p.slip * 0.2 * Math.min(1, p.v / 20)));
   hudTick(dt);
   renderer.render(scene, camera);
 }
