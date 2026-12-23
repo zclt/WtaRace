@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFINITY, Terrain, Track, TRACKS, PIT, newSample, shoulderDrop } from '../src/track.ts';
+import { INFINITY, ISLAND, islandWater, Terrain, Track, TRACKS, PIT, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -58,4 +58,19 @@ test('O Infinito: um só cruzamento, com altura livre para passar embaixo da pon
   console.log(`altura livre ${Math.min(...near).toFixed(1)} m, ponte de ${b - a} m`);
   assert.equal(crossings, 1);
   assert.ok(Math.min(...near) > 9);
+});
+
+test('Ilha da Magia: a ponte é reta, fica alta sobre a baía, e só ela passa sobre a água', () => {
+  const t = new Track(ISLAND), g = new Terrain(t), [a, b] = ISLAND.bridge!, p = newSample();
+  let wet = 0;
+  for (let s = 0; s < t.length; s += 4) {
+    t.at(s, p);
+    const ground = g.at(p.x, p.z);
+    if (t.onBridge(s)) {
+      assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 400, `curva na ponte em s=${s}`);
+      if (ground < 0) { wet += 4; assert.ok(p.y > 14, `ponte baixa em s=${s}`); }
+    } else assert.ok(ground > 2 && islandWater(p.x, p.z) < 0, `pista na água em s=${s}`);
+  }
+  console.log(`ponte de ${b - a} m, ${wet} m sobre a água`);
+  assert.ok(wet > 330);
 });
