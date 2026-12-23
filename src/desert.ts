@@ -4,7 +4,7 @@ import { canvas, onSky } from './city.ts';
 import { Geo, mix, type Light } from './geo.ts';
 import { OASIS, PIT, Track } from './track.ts';
 import { Drift } from './weather.ts';
-import { rng, World, type P } from './world.ts';
+import { palmTree, rng, World, type P } from './world.ts';
 
 const HORIZON = 0xffe3b0, FOG_END = 560;
 const SUN = { az: -Math.PI / 2 + 0.5, el: 0.44 };
@@ -73,14 +73,7 @@ export class Desert extends World {
   }
 
   private palm(g: Geo, rnd: () => number): void {
-    const h = 6 + rnd() * 3.5, lx = (rnd() - 0.5) * 2, lz = rnd() * 1.6, a0 = rnd() * 6, green = rnd() < 0.5 ? 0x4e9a45 : 0x6aa844;
-    g.box(0, -0.5, 0, 0.6, h + 0.5, 0.6, 0xa87f54, { tw: 0.3, td: 0.3, tx: lx, tz: lz });
-    for (let i = 0; i < 7; i++) {
-      const a = a0 + (i / 7) * 6.283, c = Math.cos(a), s = Math.sin(a), r = 2.1, R = 3.9, w = 0.62;
-      const L: P = [lx + c * r - s * w, h + 0.55, lz + s * r + c * w], M: P = [lx + c * r + s * w, h + 0.55, lz + s * r - c * w];
-      g.leaf([lx, h, lz], L, M, green);
-      g.leaf(L, M, [lx + c * R, h - 1.1, lz + s * R], mix(green, 0x3d5a2a, 0.3));
-    }
+    palmTree(g, rnd, 0xa87f54, [0x4e9a45, 0x6aa844], 0x3d5a2a, 0.5);
   }
 
   private buildLandmarks(): void {
@@ -96,14 +89,16 @@ export class Desert extends World {
     }
     this.add(g, this.solid, 3);
     // Oásis
-    const y = this.terrain.at(OASIS.x, OASIS.z) + 0.9, w = new Geo(), n = 14;
+    const y = this.terrain.at(OASIS.x, OASIS.z) + 0.9, w = new Geo(), n = 32;
     const at = (i: number, r: number, up: number): P => {
       const a = (i / n) * 6.283, q = r * (1 + 0.16 * Math.sin(a * 3 + 1));
       return [OASIS.x + Math.cos(a) * q, y + up, OASIS.z + Math.sin(a) * q * OASIS.stretch];
     };
     for (let i = 0; i < n; i++) {
-      w.quad(at(i, OASIS.r + 16, -7), at(i + 1, OASIS.r + 16, -7), at(i + 1, OASIS.r, 0.3), at(i, OASIS.r, 0.3), i % 2 ? 0x8db44e : 0x7ba646, [OASIS.x, -900, OASIS.z]);
-      w.tri([OASIS.x, y + 0.35, OASIS.z], at(i, OASIS.r, 0.32), at(i + 1, OASIS.r, 0.32), i % 2 ? 0x35b3c4 : 0x3dbccb, [OASIS.x, -900, OASIS.z], false);
+      w.quad(at(i, OASIS.r + 16, -7), at(i + 1, OASIS.r + 16, -7), at(i + 1, OASIS.r, 0.3), at(i, OASIS.r, 0.3), 0x84ad4a, [OASIS.x, -900, OASIS.z]);
+      // Água funda no meio, clara na margem
+      const up: P = [0, 1, 0];
+      w.soft([[OASIS.x, y + 0.35, OASIS.z], at(i, OASIS.r, 0.32), at(i + 1, OASIS.r, 0.32)], [up, up, up], [0x2a9fb8, 0x5fd0d2, 0x5fd0d2], [OASIS.x, -900, OASIS.z], false);
     }
     this.add(w, this.solid, 3);
     const p = new Geo(this.tone);
@@ -119,20 +114,23 @@ export class Desert extends World {
     const t = this.track, rnd = rng(42), put = this.put.bind(this);
     const rock = (g: Geo) => {
       const w = 2 + rnd() * 3, h = 1.2 + rnd() * 2.4;
-      g.box(0, -0.8, 0, w, h * 0.6 + 0.8, w * 0.8, DARK_STONE, { tw: w * 1.08, td: w * 0.85 });
-      g.box(0, h * 0.6, 0, w * 1.08, h * 0.5, w * 0.85, STONE, { tw: w * 0.6, td: w * 0.5, tx: rnd() - 0.5 });
+      const x = rnd() - 0.5;
+      g.blob(0, -h * 0.5, 0, w * 1.2, h * 1.6, w, mix(STONE, DARK_STONE, 0.4), { lump: 0.1, crisp: 0.3, foot: DARK_STONE, top: STONE });
+      if (!g.far) g.blob(x + w * 0.45, -h * 0.3, w * 0.25, w * 0.6, h * 0.95, w * 0.55, DARK_STONE, { n: 7, lump: 0.1, crisp: 0.3, top: STONE });
     };
     /** Torre de arenito, mais larga em cima. */
     const spire = (g: Geo) => {
       const h = 7 + rnd() * 9, w = 3 + rnd() * 2;
-      g.box(0, -2, 0, w * 1.5, h * 0.35 + 2, w * 1.4, 0xc98f5a, { tw: w, td: w });
-      g.box(0, h * 0.35, 0, w, h * 0.35, w, 0xd9a06a, { tw: w * 0.75, td: w * 0.75 });
-      g.box(0, h * 0.7, 0, w * 1.5, h * 0.3, w * OASIS.stretch, 0xc98f5a, { tw: w * 1.1, td: w });
+      const q = { n: g.far ? 7 : 11, sq: 2.6, crisp: 0.2 };
+      g.cone(0, -2, 0, w * 1.75, h * 0.3 + 2, w * 1.6, 0xd09762, { tw: w * 1.05, td: w * 1.05, foot: 0xc0854f, ...q });
+      g.cone(0, h * 0.3, 0, w * 1.05, h * 0.36, w * 1.05, 0xdca670, { tw: w * 0.8, td: w * 0.8, foot: 0xd09762, ...q });
+      g.cone(0, h * 0.66, 0, w * 0.8, h * 0.12, w * 0.8, 0xc98f5a, { tw: w * 1.5, td: w * 1.3, foot: 0xb77d4a, ...q });
+      g.cone(0, h * 0.78, 0, w * 1.5, h * 0.22, w * 1.3, 0xdca670, { tw: w * 1.05, td: w * 0.95, foot: 0xc98f5a, ...q });
     };
     const ruin = (g: Geo) => {
       for (const x of [-3.6, 0, 3.6]) {
         const h = 2 + rnd() * 5;
-        g.box(x, -0.5, 0, 1.7, 1, 1.7, DARK_STONE).box(x, 0.5, 0, 1.15, h, 1.15, 0xf0d3a0);
+        g.box(x, -0.5, 0, 1.7, 1, 1.7, DARK_STONE).cone(x, 0.5, 0, 1.25, h, 1.25, 0xf0d3a0, { tw: 1.05, td: 1.05, n: g.far ? 7 : 12 });
         if (h > 4.5) g.box(x, h + 0.5, 0, 1.8, 0.6, 1.8, STONE);
       }
       g.box(1.6, -0.3, 2.4, 4.4, 1.1, 1.1, 0xf0d3a0);
@@ -140,21 +138,24 @@ export class Desert extends World {
     const tents = [0xe8412f, 0x2f7fd6, 0x7a3f9d, 0xf4f4f0];
     const tent = (g: Geo) => {
       const c = tents[Math.floor(rnd() * 4)], w = 6 + rnd() * 2;
-      g.box(0, -1, 0, w, 3.2, w * 0.8, 0xfaf0d8).box(0, 2.2, 0, w + 0.8, 2.6, w * 0.8 + 0.8, c, { tw: 0.4, td: 0.4 });
+      const q = { sq: 3, n: 14 };
+      g.cone(0, -1, 0, w, 3.2, w * 0.8, 0xfaf0d8, q);
+      // Pano que cai em curva
+      g.cone(0, 2.2, 0, w + 0.9, 0.9, w * 0.8 + 0.9, c, { tw: w * 0.55, td: w * 0.45, foot: mix(c, 0x000000, 0.12), ...q }).cone(0, 3.1, 0, w * 0.55, 1.7, w * 0.45, c, { tw: 0.3, td: 0.3, ...q });
       g.box(0, 0, w * 0.4, 1.6, 2, 0.12, 0x5a4030).box(0, 4.7, 0, 0.12, 1.4, 0.12, 0x7a5636).box(0.5, 5.5, 0, 0.9, 0.5, 0.06, 0xffd23f);
     };
     const camel = (g: Geo) => {
       const c = 0xc9945a;
-      for (const x of [-0.9, 0.9]) for (const z of [-0.3, 0.3]) g.box(x, -0.2, z, 0.24, 1.6, 0.24, c);
-      g.box(0, 1.3, 0, 2.6, 0.9, 0.95, c).box(0, 2.15, 0, 1.2, 0.8, 0.8, 0xb57f48, { tw: 0.3, td: 0.4 });
-      g.box(1.3, 1.6, 0, 0.45, 1.5, 0.4, c, { tx: 0.6 }).box(2.15, 2.95, 0, 0.9, 0.45, 0.42, c).box(0, 1.5, 0, 0.9, 0.75, 1.05, 0xe8412f);
+      for (const x of [-0.9, 0.9]) for (const z of [-0.3, 0.3]) g.cone(x, -0.2, z, 0.22, 1.8, 0.22, c, { tw: 0.34, td: 0.34, n: 6 });
+      g.blob(0, 1.15, 0, 2.9, 1.15, 1.05, c).blob(0, 1.75, 0, 1.25, 1.25, 0.8, 0xb57f48);
+      g.cone(1.2, 1.6, 0, 0.55, 1.5, 0.5, c, { tw: 0.32, td: 0.3, tx: 0.65, n: 7 }).blob(2.1, 2.85, 0, 1, 0.5, 0.44, c).cone(0, 1.45, 0, 0.9, 0.8, 1.12, 0xe8412f, { tw: 0.7, td: 0.8, sq: 4, n: 12 });
     };
     const bones = (g: Geo) => {
       for (let i = 0; i < 5; i++) for (const s of [-1, 1]) g.box(i * 0.8 - 1.6, -0.1, s * 0.6, 0.16, 1.5 - Math.abs(i - 2) * 0.25, 0.16, 0xfff6e0, { tz: -s * 0.4 });
       g.box(-0.2, 1.1, 0, 4.4, 0.16, 0.2, 0xfff6e0).box(2.6, 0, 0, 1, 0.7, 0.7, 0xfff6e0, { tw: 0.6 });
     };
     const pole = (g: Geo) => {
-      g.box(0, 0, 0, 0.16, 0.9, 0.16, 0xffffff, { lit: false }).box(0, 0.9, 0, 0.16, 0.4, 0.16, 0xe8412f, { lit: false });
+      g.cone(0, 0, 0, 0.18, 0.9, 0.18, 0xffffff, { lit: false, n: 6 }).cone(0, 0.9, 0, 0.18, 0.4, 0.18, 0xe8412f, { lit: false, n: 6 });
     };
     for (let s = 0, i = 0; s < t.length - 5; s += 14, i++) {
       const camp = s < 420 || s > t.length - 200;

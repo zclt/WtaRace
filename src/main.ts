@@ -10,6 +10,7 @@ import { Desert } from './desert.ts';
 import { Forest } from './forest.ts';
 import { Mine } from './mine.ts';
 import { Rain } from './rain.ts';
+import { Smoother } from './smooth.ts';
 import { Snow } from './snow.ts';
 import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
 import { West } from './west.ts';
@@ -22,6 +23,7 @@ ColorManagement.enabled = false;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = LinearSRGBColorSpace;
+const smoother = new Smoother(renderer);
 
 const camera = new PerspectiveCamera(62, 1, 0.5, 700);
 const hud = new Hud();
@@ -62,13 +64,16 @@ let cupMode = load('wtarace.mode') === 'cup';
 let champ = Championship.load(load('wtarace.cup'), names);
 const saveCup = () => save('wtarace.cup', champ.save());
 
-// ---------- Qualidade adaptável: muda só a resolução interna ----------
-const LEVELS = [0.5, 0.6, 0.75, 0.9, 1];
-let level = 1, ceiling = LEVELS.length - 1, floor = 0, slow = 0, patience = 4, frames = 0, spent = 0, good = 0, fps = 0, before = 0;
+// ---------- Qualidade adaptável: muda só a resolução interna. O nível 0 também desliga a suavização dos contornos ----------
+const LEVELS = [0.5, 0.5, 0.6, 0.75, 0.9, 1];
+let level = 2, ceiling = LEVELS.length - 1, floor = 0, slow = 0, patience = 4, frames = 0, spent = 0, good = 0, fps = 0, before = 0;
 function resize(): void {
   const w = innerWidth, h = innerHeight, r = LEVELS[level];
+  const W = Math.max(1, Math.round(w * r)), H = Math.max(1, Math.round(h * r));
   renderer.setPixelRatio(1);
-  renderer.setSize(Math.max(1, Math.round(w * r)), Math.max(1, Math.round(h * r)), false);
+  renderer.setSize(W, H, false);
+  smoother.resize(W, H);
+  smoother.on = level > 0;
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
 }
@@ -79,9 +84,9 @@ function quality(dt: number): void {
   frames = spent = 0;
   if (before) {
     // Se baixar a resolução não ajudou, o limite não é o vídeo: volta e fica.
-    if (fps < before * 1.08) { floor = ceiling = level = level + 1; resize(); }
+    if (fps < before * (level ? 1.08 : 1.03)) { floor = ceiling = level = level + 1; resize(); }
     before = 0;
-  } else if (fps < 45 && level > floor) { before = fps; ceiling = level = level - 1; good = 0; resize(); }
+  } else if (fps < (level === 1 ? 48 : 45) && level > floor) { before = fps; ceiling = level = level - 1; good = 0; resize(); }
   else if (fps > 56 && level < ceiling) { if (++good >= 3) { good = 0; level++; resize(); } }
   else {
     good = 0;
@@ -336,7 +341,7 @@ function frame(now: number): void {
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;
   sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, world.hiss, p.slip * 0.2 * Math.min(1, p.v / 20)));
   hudTick(dt);
-  renderer.render(scene, camera);
+  smoother.render(scene, camera);
 }
 function hudTick(dt: number): void {
   if ((hudT += dt) < 0.125) return;
@@ -355,5 +360,5 @@ requestAnimationFrame(frame);
 
 // Apoio a testes no navegador (somente em desenvolvimento ou com ?teste).
 if (import.meta.env.DEV || location.search.includes('teste')) {
-  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get champ() { return champ; }, get level() { return LEVELS[level]; }, renderer, camera, startRace, get scene() { return scene; }, get track() { return track; } } });
+  Object.assign(window, { wta: { get race() { return race; }, get mode() { return mode; }, get fps() { return fps; }, get champ() { return champ; }, get level() { return LEVELS[level]; }, get smooth() { return smoother.on; }, renderer, smoother, camera, startRace, get scene() { return scene; }, get track() { return track; } } });
 }

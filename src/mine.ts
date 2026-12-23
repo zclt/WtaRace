@@ -1,6 +1,6 @@
 // Cenário: mina abandonada, toda dentro da montanha. A luz e os faróis vêm de night.ts.
 import type { Scene } from 'three';
-import { Geo, mix } from './geo.ts';
+import { Geo, gridNormals, mix } from './geo.ts';
 import { newSample, PIT, ROCK_EDGE, SHOULDER, shoulderDrop, Track } from './track.ts';
 import { IRON, Night } from './night.ts';
 import { rng, type P } from './world.ts';
@@ -96,16 +96,13 @@ export class Mine extends Night {
       const pts = [...half(left, -1), [mid, top + out()] as [number, number], ...half(right, 1).reverse()];
       rings.push(pts.map(([x, y]) => this.point(s, x, y)));
     }
+    // Rocha ondulada: a direção e a cor passam aos poucos de um ponto para o outro.
+    const slope = gridNormals(rings, true), tint = rings.map((r) => r.map(() => mix(ROCK[Math.floor(rnd() * 4)], rnd() < 0.05 ? 0xe0b050 : 0x5e5148, rnd() * 0.6)));
     let g = new Geo(this.tone);
     for (let i = 0; i < n; i++) {
-      const a = rings[i], b = rings[(i + 1) % n];
-      const c = this.point(i * ds, 0, 4), far = (p: P): P => [2 * p[0] - c[0], 2 * p[1] - c[1], 2 * p[2] - c[2]];
-      for (let q = 0; q + 1 < a.length; q++) {
-        // Virada para dentro: o "miolo" fica atrás da parede.
-        const color = () => mix(ROCK[Math.floor(rnd() * 4)], rnd() < 0.04 ? 0xe0b050 : 0x5e5148, rnd() * 0.45), back = far(a[q]);
-        g.tri(a[q], a[q + 1], b[q + 1], color(), back);
-        g.tri(a[q], b[q + 1], b[q], color(), back);
-      }
+      // Virada para dentro: o "miolo" fica atrás da parede.
+      const c = this.point(i * ds, 0, 4), far = (_: number, q: number): P => { const p = rings[i][q]; return [2 * p[0] - c[0], 2 * p[1] - c[1], 2 * p[2] - c[2]]; };
+      g.sheet(rings, slope, (r, q) => tint[r][q], far, i, i + 1, 0.3);
       if ((i + 1) % per === 0 || i === n - 1) {
         this.span(this.add(g, this.thin, 3), Math.floor(i / per) * per * ds, (i + 1) * ds);
         g = new Geo(this.tone);
@@ -160,8 +157,7 @@ export class Mine extends Night {
           const p = this.point(from + z, side * x), a = rnd() * 6.28, c = mix(ROCK[Math.floor(rnd() * 4)], 0xffffff, 0.08 + rnd() * 0.12);
           g.place(p[0], p[1], p[2], Math.cos(a), Math.sin(a));
           const lean = (rnd() - 0.5) * w * 0.25;
-          g.box(0, -0.4, 0, w * 0.86, tall * 0.45 + 0.4, w * 0.8, c, { tw: w, td: w * 0.94, tx: lean });
-          g.box(lean, tall * 0.45, 0, w, tall * 0.55, w * 0.94, c, { tw: w * 0.5, td: w * 0.42, tx: lean });
+          g.blob(lean, -tall * 0.35, 0, w * 1.16, tall * 1.38, w * 1.08, c, { n: 7, lump: 0.09, crisp: 0.35, foot: mix(c, 0x3a2e28, 0.4) });
         };
         const len = to - from;
         for (let z = 1.9; z < len - 0.8; z += 1.9) {
@@ -200,7 +196,7 @@ export class Mine extends Night {
     const t = this.track, rnd = rng(42), nearRock = (s: number) => (t.def.rocks ?? []).some((r) => s > r.from - 12 && s < r.to + 12);
     const cart = (g: Geo) => {
       const ore = [0xe0b050, 0x6a5a50, 0x4fe3d6][Math.floor(rnd() * 3)];
-      g.box(0, 0.5, 0, 1.5, 1.1, 2.2, 0x8b5a44, { tw: 1.9, td: 2.8 }).box(0, 1.5, 0, 1.6, 0.6, 2.4, ore, { tw: 0.6, td: 1 });
+      g.box(0, 0.5, 0, 1.5, 1.1, 2.2, 0x8b5a44, { tw: 1.9, td: 2.8 }).blob(0, 1.1, 0, 1.75, 1.1, 2.6, ore, { lump: 0.1, crisp: 0.3 });
       for (const z of [-0.7, 0.7]) g.wheel(0, 0.35, z, 0.35, 1.5, IRON, 0x55565f);
     };
     const crystal = (g: Geo, c: number, k = 1) => {
@@ -218,7 +214,7 @@ export class Mine extends Night {
       g.box(-2.3, 0.9, 0.2, 0.5, 0.5, 0.12, 0xb08050, { tx: 4.6 }).box(0, 1.6, 0.25, 5.4, 0.42, 0.12, 0xa87848).box(0, 2.9, 0.2, 5.2, 0.42, 0.12, 0x98683c);
     };
     const barrels = (g: Geo) => {
-      for (const x of [-0.7, 0.6]) g.box(x, -0.2, 0, 0.8, 0.65, 0.8, 0x8a5a3a, { tw: 1, td: 1 }).box(x, 0.45, 0, 1, 0.65, 1, 0x8a5a3a, { tw: 0.8, td: 0.8, top: 0x5a3a24 });
+      for (const x of [-0.7, 0.6]) g.cone(x, -0.2, 0, 0.85, 0.65, 0.85, 0x8a5a3a, { tw: 1.05, td: 1.05 }).cone(x, 0.45, 0, 1.05, 0.65, 1.05, 0x8a5a3a, { tw: 0.85, td: 0.85, top: 0x5a3a24 });
     };
     let hue = 0;
     for (let s = 6; s < t.length - 6; s += 13, hue++) {
@@ -230,7 +226,7 @@ export class Mine extends Night {
         if (room > 18) {
           if (r < 0.4) this.set(s, side * 17, cart);
           else if (r < 0.7) this.put(s, side * 18.5, (g) => crystal(g, CRYSTALS[hue % 2][0], 1.8), 0);
-          else this.put(s, side * 18.6, (g) => g.box(0, -0.5, 0, 3.4, w.top * 0.5, 3, ROCK[1], { tw: 1.8, td: 1.7 }).box(0, w.top * 0.5 - 0.5, 0, 1.8, w.top * 0.6, 1.7, ROCK[2], { tw: 4.5, td: 4 }), 0);
+          else this.put(s, side * 18.6, (g) => g.cone(0, -0.5, 0, 4, w.top * 0.22, 3.6, ROCK[1], { tw: 2.3, td: 2.1, n: 12, crisp: 0.2 }).cone(0, w.top * 0.22 - 0.5, 0, 2.3, w.top * 0.3, 2.1, ROCK[1], { tw: 1.8, td: 1.7, n: 12, crisp: 0.2 }).cone(0, w.top * 0.52 - 0.5, 0, 1.8, w.top * 0.32, 1.7, ROCK[2], { tw: 2.6, td: 2.4, n: 12, crisp: 0.2 }).cone(0, w.top * 0.84 - 0.5, 0, 2.6, w.top * 0.26, 2.4, ROCK[2], { tw: 5, td: 4.5, n: 12, crisp: 0.2 }), 0);
         } else if (r < 0.13) this.put(s, side * 14.1, sealed, 0);
         else if (r < 0.3) this.put(s, side * 14.2, barrels, 0);
         else if (r < 0.42 && this.isDark(s)) this.put(s, side * 14.2, (g) => crystal(g, CRYSTALS[hue % 2][0]), 0);
@@ -240,7 +236,7 @@ export class Mine extends Night {
       // Estalactites nos salões altos
       if (w.top > 14) for (let k = 0; k < 4; k++) {
         const x = -15 + rnd() * 30, h = 2 + rnd() * 3.5, r = 0.8 + rnd();
-        this.set(s + rnd() * 12, x, (g) => g.box(0, w.top * 0.96 - h, 0, 0.1, h, 0.1, ROCK[k], { tw: r, td: r }));
+        this.set(s + rnd() * 12, x, (g) => g.cone(0, w.top * 0.96 - h, 0, 0.08, h * 0.65, 0.08, ROCK[k], { tw: r * 0.5, td: r * 0.5, n: 8 }).cone(0, w.top * 0.96 - h * 0.35, 0, r * 0.5, h * 0.35, r * 0.5, ROCK[k], { tw: r * 1.25, td: r * 1.25, n: 8 }));
       }
     }
     // Trilhos e luminárias dos salões
@@ -249,7 +245,7 @@ export class Mine extends Night {
       g.box(0, 0, 0, 1.9, 0.08, 0.4, WOOD);
     });
     const post = (s: number, off: number) => this.set(s, off, (g) => {
-      g.box(0, -0.2, 0, 0.35, 7.8, 0.35, WOOD).box(-Math.sign(off) * 0.5, 7.3, 0, 1.3, 0.2, 0.2, WOOD);
+      g.cone(0, -0.2, 0, 0.4, 7.8, 0.4, WOOD, { tw: 0.32, td: 0.32, n: 7 }).box(-Math.sign(off) * 0.5, 7.3, 0, 1.3, 0.2, 0.2, WOOD);
       this.lantern(g, -Math.sign(off), 7);
     });
     for (let s = 1212; s < 1385; s += 28) { post(s, -14.6); post(s + 14, 14.6); }

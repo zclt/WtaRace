@@ -4,9 +4,9 @@ import {
 } from 'three';
 import { canvas, onSky } from './city.ts';
 import { Geo, mix, type Light } from './geo.ts';
-import { PIT, Terrain, Track } from './track.ts';
+import { PIT, Track } from './track.ts';
 import { Drift } from './weather.ts';
-import { rng, World, type P } from './world.ts';
+import { pineTree, rng, World, type P } from './world.ts';
 
 const HORIZON = 0xf4c3b0;
 const FOG_END = 470;
@@ -74,21 +74,11 @@ export class Snow extends World {
   }
 
   private buildTerrain(): void {
-    const t = this.terrain, C = Terrain.CELL, tile = 25, rnd = rng(11);
-    const at = (i: number, j: number): P => [Terrain.MIN_X + i * C, t.h[j * t.nx + i], Terrain.MIN_Z + j * C];
-    const paint = (a: P, b: P, c: P) => {
+    const rnd = rng(11);
+    this.buildHills((a, b, c) => {
       const steep = Math.max(a[1], b[1], c[1]) - Math.min(a[1], b[1], c[1]);
       return mix(steep > 13.5 + rnd() * 4 ? ROCK : SNOW, 0x8a94c0, rnd() * 0.1);
-    };
-    for (let tj = 0; tj < t.nz - 1; tj += tile) for (let ti = 0; ti < t.nx - 1; ti += tile) {
-      const g = new Geo(this.tone);
-      for (let j = tj; j < Math.min(tj + tile, t.nz - 1); j++) for (let i = ti; i < Math.min(ti + tile, t.nx - 1); i++) {
-        const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), below: P = [a[0], -900, a[2]];
-        g.tri(a, b, c, paint(a, b, c), below);
-        g.tri(b, d, c, paint(b, d, c), below);
-      }
-      this.span(this.add(g, this.solid, 4), 0, 0);
-    }
+    });
   }
 
   /** Neve empurrada pelo trator, na beira da pista. */
@@ -98,8 +88,13 @@ export class Snow extends World {
     for (const side of [-1, 1]) {
       if (side === this.track.pitSide && s > PIT.start - 14 && s < PIT.end + 14) continue;
       const h = top(i), H = top((i + 1) % n), below = this.point(s, side * 14.6, -50);
-      g.quad(this.point(s, side * 13.7), this.point(e, side * 13.7), this.point(e, side * 14.7, H), this.point(s, side * 14.7, h), SNOW, below);
-      g.quad(this.point(s, side * 14.7, h), this.point(e, side * 14.7, H), this.point(e, side * 16.6), this.point(s, side * 16.6), 0xeef1fb, below);
+      // Perfil arredondado; o tom acompanha a curva da crista
+      const profile: [number, number, number][] = [[13.5, 0, 0.75], [14, 0.62, 0.62], [14.7, 1, 0], [15.6, 0.66, -0.5], [16.8, -0.1, -0.6]];
+      const a = this.point(s, 0), b = this.point(s, side), dir = (k: number): P => { const l = Math.hypot(k, 0.8); return [((a[0] - b[0]) * k) / l, 0.8 / l, ((a[2] - b[2]) * k) / l]; };
+      for (let q = 0; q + 1 < profile.length; q++) {
+        const [x, y, k] = profile[q], [X, Y, K] = profile[q + 1];
+        g.softQuad([this.point(s, side * x, h * y), this.point(e, side * x, H * y), this.point(e, side * X, H * Y), this.point(s, side * X, h * Y)], [dir(k), dir(k), dir(K), dir(K)], [SNOW, SNOW, SNOW, SNOW], below);
+      }
     }
   }
 
@@ -114,17 +109,13 @@ export class Snow extends World {
     const t = this.track, rnd = rng(42), put = this.put.bind(this);
     const pine = (g: Geo) => {
       const h = 6 + rnd() * 5, w = 2.6 + rnd() * 1.4, green = [0x2f6b5a, 0x3b7a62, 0x2b5f5c][Math.floor(rnd() * 3)];
-      g.box(0, -0.5, 0, 0.5, h * 0.25 + 0.5, 0.5, 0x6d4d3c);
-      for (let k = 0; k < 3; k++) {
-        const y = h * (0.16 + k * 0.26), W = w * (1 - k * 0.25), hh = h * 0.34;
-        g.box(0, y, 0, W, hh * 0.5, W, green, { tw: W * 0.62, td: W * 0.62 });
-        g.box(0, y + hh * 0.42, 0, W * 0.76, hh * 0.62, W * 0.76, SNOW, { tw: W * 0.12, td: W * 0.12 });
-      }
+      pineTree(g, h, w, green, 0x6d4d3c, 0.5, 0.5, SNOW);
     };
     const rock = (g: Geo) => {
       const w = 1.8 + rnd() * 2.4, h = 1 + rnd() * 1.8;
-      g.box(0, -0.6, 0, w, h + 0.6, w * 0.8, ROCK, { tw: w * 0.6, td: w * 0.5, tx: rnd() - 0.5 });
-      g.box(0, h - 0.1, 0, w * 0.8, 0.4, w * 0.66, SNOW, { tw: w * 0.4, td: w * 0.3 });
+      const x = (rnd() - 0.5) * 0.4;
+      g.blob(0, -h * 0.6, 0, w * 1.15, h * 1.7, w * 0.95, ROCK, { lump: 0.1, crisp: 0.35, top: ROCK });
+      g.blob(x, h * 0.55, 0, w * 0.85, h * 0.62, w * 0.7, SNOW, { lump: 0.06, foot: SNOW });
     };
     const cabin = (g: Geo) => {
       const w = 7 + rnd() * 2.5, wood = [0x9c6242, 0x84503a, 0xb0764a][Math.floor(rnd() * 3)];
@@ -136,12 +127,13 @@ export class Snow extends World {
       for (const s of [-1, 1]) g.box(s * w * 0.3, 1, 3.25, 1.5, 1.2, 0.16, WARM, { lit: false });
     };
     const snowman = (g: Geo) => {
-      g.box(0, 0, 0, 1.3, 0.9, 1.3, SNOW, { tw: 1, td: 1 }).box(0, 0.85, 0, 0.95, 0.7, 0.95, SNOW, { tw: 0.7, td: 0.7 });
-      g.box(0, 1.5, 0, 0.62, 0.55, 0.62, SNOW).box(0, 1.72, 0.45, 0.12, 0.12, 0.4, 0xff8a1f, { tw: 0.03, td: 0.4 });
-      g.box(0, 1.42, 0, 0.8, 0.16, 0.8, 0xe8412f).box(0, 2.05, 0, 0.5, 0.4, 0.5, 0x2b2f3a);
+      const ball = { n: 10, rings: 6, foot: SNOW };
+      g.blob(0, -0.15, 0, 1.4, 1.2, 1.4, SNOW, ball).blob(0, 0.8, 0, 1, 0.85, 1, SNOW, ball).blob(0, 1.45, 0, 0.7, 0.68, 0.7, SNOW, ball);
+      g.box(0, 1.72, 0.45, 0.12, 0.12, 0.4, 0xff8a1f, { tw: 0.03, td: 0.4 });
+      g.cone(0, 1.42, 0, 0.8, 0.16, 0.8, 0xe8412f, { n: 10 }).cone(0, 2.05, 0, 0.75, 0.06, 0.75, 0x2b2f3a, { n: 10 }).cone(0, 2.1, 0, 0.48, 0.38, 0.48, 0x2b2f3a, { n: 10 });
     };
     const pole = (g: Geo) => {
-      g.box(0, 0, 0, 0.14, 1.5, 0.14, 0xff6a2b, { lit: false }).box(0, 1.5, 0, 0.14, 0.5, 0.14, 0xffffff, { lit: false });
+      g.cone(0, 0, 0, 0.16, 1.5, 0.16, 0xff6a2b, { lit: false, n: 6 }).cone(0, 1.5, 0, 0.16, 0.5, 0.16, 0xffffff, { lit: false, n: 6 });
     };
 
     for (let s = 0, i = 0; s < t.length - 5; s += 12.5, i++) {

@@ -64,6 +64,8 @@ No Off Road, dois trechos têm três poças cada. Nelas o carro desliza e perde 
 | `src/night.ts` | Luminárias e faróis das pistas escuras |
 | `src/desert.ts`, `src/forest.ts`, `src/rain.ts`, `src/west.ts` | Cenários do deserto, da floresta, do Infinito e do Off Road |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
+| `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
+| `src/smooth.ts` | Suavização dos contornos |
 | `src/car.ts` | Modelo do carro |
 | `src/menu.ts` | Cartões e resumo das pistas no menu |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |

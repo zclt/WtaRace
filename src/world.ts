@@ -2,7 +2,7 @@
 import {
   CanvasTexture, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, type Object3D,
 } from 'three';
-import { Geo, mix, type Tone } from './geo.ts';
+import { Geo, gridNormals, mix, type Tone } from './geo.ts';
 import { CURB, newSample, patchEdges, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
 
 const HORIZON = 0xcfeefa;
@@ -17,6 +17,50 @@ export function rng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Palmeira de tronco curvo. O litoral e o oásis usam a mesma. */
+export function palmTree(g: Geo, rnd: () => number, trunk: number, greens: [number, number], dark: number, base = 0): void {
+  const h = 6 + rnd() * 3.5, lx = (rnd() - 0.5) * 2, lz = rnd() * 1.6, a0 = rnd() * 6, green = greens[rnd() < 0.5 ? 0 : 1];
+  const bend = (u: number) => u * u, cuts = g.far ? [0, 1] : [0, 0.35, 0.7, 1];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const u = cuts[i], v = cuts[i + 1], y = i ? h * u : -base, w = (k: number) => 0.62 - 0.32 * k;
+    g.cone(lx * bend(u), y, lz * bend(u), w(u), h * v - y, w(u), mix(trunk, 0xffffff, v * 0.1), { tw: w(v), td: w(v), tx: lx * (bend(v) - bend(u)), tz: lz * (bend(v) - bend(u)), n: g.far ? 4 : 6 });
+  }
+  const fronds = g.far ? 7 : 9, tip = mix(green, dark, 0.45);
+  for (let i = 0; i < fronds; i++) {
+    const a = a0 + (i / fronds) * 6.283, c = Math.cos(a), s = Math.sin(a), long = 1 + 0.12 * Math.sin(i * 2.3);
+    const at = (r: number, y: number, w: number): P => [lx + c * r * long - s * w, h + y, lz + s * r * long + c * w];
+    g.frond(g.far
+      ? [[at(0, 0, 0), at(0, 0, 0)], [at(2.1, 0.55, 0.6), at(2.1, 0.55, -0.6)], [at(3.9, -1.1, 0), at(3.9, -1.1, 0)]]
+      : [[at(0, 0, 0.12), at(0, 0, -0.12)], [at(1.2, 0.55, 0.5), at(1.2, 0.55, -0.5)], [at(2.4, 0.4, 0.58), at(2.4, 0.4, -0.58)], [at(3.4, -0.4, 0.38), at(3.4, -0.4, -0.38)], [at(4.1, -1.5, 0), at(4.1, -1.5, 0)]], green, tip);
+  }
+  if (!g.far) g.blob(lx, h - 0.5, lz, 0.75, 0.6, 0.75, mix(trunk, 0x3a2410, 0.4), { n: 6, rings: 3 });
+}
+
+/** Árvore de copa redonda, em duas ou três bolas. */
+export function leafyTree(g: Geo, h: number, w: number, green: number, bark: number, base = 0): void {
+  g.cone(0, -base, 0, 0.7, h * 0.5 + base, 0.7, bark, { tw: 0.42, td: 0.42, n: g.far ? 4 : 6 });
+  const light = mix(green, 0xffffff, 0.12);
+  g.blob(0, h * 0.32, 0, w * 1.08, h * 0.74, w * 1.08, green, { lump: 0.07, top: light, rings: g.far ? 4 : 5 });
+  if (g.far) return;
+  g.blob(w * 0.3, h * 0.36, w * 0.18, w * 0.7, h * 0.44, w * 0.7, green, { n: 7, top: light, lump: 0.06 });
+  g.blob(-w * 0.28, h * 0.52, w * 0.1, w * 0.64, h * 0.42, w * 0.64, green, { n: 7, top: light, lump: 0.06 });
+}
+
+/** Pinheiro: saias de folhas uma sobre a outra, mais claras na ponta. */
+export function pineTree(g: Geo, h: number, w: number, green: number, bark: number, base = 0.5, trunk = 0.6, snow?: number): void {
+  g.cone(0, -base, 0, trunk, h * 0.3 + base, trunk, bark, { tw: trunk * 0.75, td: trunk * 0.75, n: g.far ? 4 : 6 });
+  const tiers = g.far ? 3 : 4, n = g.far ? 6 : 9;
+  for (let k = 0; k < tiers; k++) {
+    const u = k / tiers, W = w * 1.08 * (1 - u * 0.78), y = h * (0.17 + u * 0.8), H = h * (k === tiers - 1 ? 1 - 0.17 - u * 0.8 : 0.36), last = k === tiers - 1;
+    const c = mix(green, 0xffffff, u * 0.08), rim = mix(c, 0x000000, 0.18);
+    if (snow === undefined) g.cone(0, y, 0, W, H, W, c, { tw: last ? 0 : W * 0.2, td: last ? 0 : W * 0.2, n, foot: rim });
+    else {
+      g.cone(0, y, 0, W, H * 0.42, W, c, { tw: W * 0.72, td: W * 0.72, n, foot: rim });
+      g.cone(0, y + H * 0.34, 0, W * 0.84, H * 0.66, W * 0.84, snow, { tw: last ? 0 : W * 0.16, td: last ? 0 : W * 0.16, n });
+    }
+  }
 }
 
 export abstract class World {
@@ -85,20 +129,31 @@ export abstract class World {
 
   /** Céu em anéis: elevação (radianos) e cor de cada borda. */
   protected skyDome(rings: [number, number][]): Geo {
-    const g = new Geo(), R = 620, inside: P = [0, 0, 0], N = 16;
+    const g = new Geo(), R = 620, inside: P = [0, 0, 0], N = 32;
     const p = (e: number, i: number): P => {
       const a = (i / N) * Math.PI * 2;
       return [Math.cos(a) * Math.cos(e) * R, Math.sin(e) * R, Math.sin(a) * Math.cos(e) * R];
     };
-    // Cada anel leva a cor média das duas bordas: faixas suaves, no estilo retrô.
+    // A cor passa aos poucos de uma borda para a outra.
     for (let r = 0; r + 1 < rings.length; r++) {
-      const [e0, c0] = rings[r], [e1, c1] = rings[r + 1], bands = 4;
+      const [e0, c0] = rings[r], [e1, c1] = rings[r + 1], bands = 2;
       for (let b = 0; b < bands; b++) for (let i = 0; i < N; i++) {
         const a = e0 + ((e1 - e0) * b) / bands, z = e0 + ((e1 - e0) * (b + 1)) / bands;
-        g.quad(p(a, i), p(a, i + 1), p(z, i + 1), p(z, i), mix(c0, c1, (b + 0.5) / bands), inside, false);
+        const low = mix(c0, c1, b / bands), high = mix(c0, c1, (b + 1) / bands);
+        g.fade(p(a, i), p(a, i + 1), p(z, i + 1), p(z, i), [low, low, high, high], inside);
       }
     }
     return g;
+  }
+
+  /** Nuvem ou disco no céu: elipse que clareia de baixo para cima. `flat` achata a parte de baixo. */
+  protected puff(g: Geo, az: number, e: number, w: number, h: number, r: number, low: number, high: number, flat = 1): void {
+    const n = 20, at = (k: number): P => {
+      const a = (k / n) * Math.PI * 2, A = az + (Math.cos(a) * w) / Math.cos(e), E = e + Math.sin(a) * h * (Math.sin(a) < 0 ? flat : 1);
+      return [Math.cos(A) * Math.cos(E) * r, Math.sin(E) * r, Math.sin(A) * Math.cos(E) * r];
+    };
+    const c = (k: number) => mix(low, high, (1 + Math.sin((k / n) * Math.PI * 2)) / 2), up: P = [0, 1, 0];
+    for (let k = 1; k < n - 1; k++) g.soft([at(0), at(k), at(k + 1)], [up, up, up], [c(0), c(k), c(k + 1)], [0, 0, 0], false);
   }
 
   protected addSky(g: Geo): MeshBasicMaterial {
@@ -109,16 +164,27 @@ export abstract class World {
     return mat;
   }
 
-  /** Terreno em blocos, pintado triângulo a triângulo. */
-  protected buildHills(paint: (a: P, b: P, c: P) => number, tile = 25): void {
+  /** Terreno em blocos. `paint` dá a cor de cada triângulo; cada ponto leva a média dos vizinhos. */
+  protected buildHills(paint: (a: P, b: P, c: P) => number, tile = 25, floor = -Infinity): void {
     const t = this.terrain, C = Terrain.CELL;
-    const at = (i: number, j: number): P => [Terrain.MIN_X + i * C, t.h[j * t.nx + i], Terrain.MIN_Z + j * C];
+    const rows = Array.from({ length: t.nz }, (_, j) => Array.from({ length: t.nx }, (_, i): P => [Terrain.MIN_X + i * C, t.h[j * t.nx + i], Terrain.MIN_Z + j * C]));
+    const at = (i: number, j: number): P => rows[j][i], slope = gridNormals(rows);
+    const sum = new Float32Array(t.nx * t.nz * 4);
+    const spread = (color: number, ...ids: number[]) => {
+      for (const o of ids) { for (let q = 0; q < 3; q++) sum[o * 4 + q] += (color >> (16 - q * 8)) & 255; sum[o * 4 + 3]++; }
+    };
+    for (let j = 0; j < t.nz - 1; j++) for (let i = 0; i < t.nx - 1; i++) {
+      const o = j * t.nx + i, a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+      spread(paint(a, b, c), o, o + 1, o + t.nx);
+      spread(paint(b, d, c), o + 1, o + t.nx + 1, o + t.nx);
+    }
+    const tint = (i: number, j: number) => { const o = (j * t.nx + i) * 4, k = (q: number) => Math.round(sum[o + q] / sum[o + 3]); return (k(0) << 16) | (k(1) << 8) | k(2); };
     for (let tj = 0; tj < t.nz - 1; tj += tile) for (let ti = 0; ti < t.nx - 1; ti += tile) {
       const g = new Geo(this.tone);
       for (let j = tj; j < Math.min(tj + tile, t.nz - 1); j++) for (let i = ti; i < Math.min(ti + tile, t.nx - 1); i++) {
         const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), below: P = [a[0], -900, a[2]];
-        g.tri(a, b, c, paint(a, b, c), below);
-        g.tri(b, d, c, paint(b, d, c), below);
+        if (Math.max(a[1], b[1], c[1], d[1]) < floor) continue;
+        g.softQuad([b, d, c, a], [slope[j][i + 1], slope[j + 1][i + 1], slope[j + 1][i], slope[j][i]], [tint(i + 1, j), tint(i + 1, j + 1), tint(i, j + 1), tint(i, j)], below);
       }
       this.span(this.add(g, this.solid, 4), 0, 0);
     }
@@ -126,23 +192,27 @@ export abstract class World {
 
   /** Manchas sobre a pista: as mesmas bordas que a física usa. `mound` põe montinhos nas bordas. */
   protected buildPatches(from: number, to: number, mound: number | null, sign: (g: Geo) => void): void {
-    const t = this.track, ds = t.length / Math.round(t.length / 4), rnd = rng(8), g = new Geo(this.tone);
+    const t = this.track, ds = t.length / Math.round(t.length / 4), rnd = rng(8), g = new Geo(this.tone), up: P = [0, 1, 0];
     for (const p of t.def.patches ?? []) {
       const rows: number[] = [p.from + 0.05];
       for (let s = Math.ceil(p.from / ds) * ds; s < p.to; s += ds) if (s > p.from + 0.3) rows.push(s);
       rows.push(p.to - 0.05);
+      let near = [0, 1, 2, 3, 4].map(() => mix(from, to, rnd() * 0.5));
       for (let r = 0; r + 1 < rows.length; r++) {
+        const next = near.map(() => mix(from, to, rnd() * 0.5));
         const s = rows[r], e = rows[r + 1], [a, b] = patchEdges(p, s)!, [A, B] = patchEdges(p, e)!, N = 4;
         for (let q = 0; q < N; q++) {
           const x = (k: number) => a + ((b - a) * k) / N, X = (k: number) => A + ((B - A) * k) / N;
-          g.quad(this.point(s, x(q), 0.06), this.point(s, x(q + 1), 0.06), this.point(e, X(q + 1), 0.06), this.point(e, X(q), 0.06),
-            mix(from, to, rnd() * 0.5), [0, -900, 0]);
+          g.softQuad([this.point(s, x(q), 0.06), this.point(s, x(q + 1), 0.06), this.point(e, X(q + 1), 0.06), this.point(e, X(q), 0.06)],
+            [up, up, up, up], [near[q], near[q + 1], next[q + 1], next[q]], [0, -900, 0]);
         }
+        near = next;
         // Montinhos nas bordas, para a mancha aparecer de longe
         if (mound !== null) for (const [x, side] of [[a, 1], [b, -1]]) {
           if (Math.abs(x) >= CURB || b - a < 2) continue;
           const [px, py, pz] = this.point(s, x + side * 0.4);
-          g.place(px, py, pz, rnd() - 0.5, 1).box(0, 0, 0, 1 + rnd(), 0.16 + rnd() * 0.14, 1.6 + rnd() * 1.6, mound, { tw: 0.4, td: 0.8 });
+          const w = 1 + rnd(), h = 0.16 + rnd() * 0.14;
+          g.place(px, py, pz, rnd() - 0.5, 1).blob(0, -h, 0, w, h * 2.2, 1.6 + rnd() * 1.6, mound, { n: 7, rings: 4, lump: 0.08, foot: mound });
         }
       }
       for (const side of [-1, 1]) this.put(p.from - 75, side * 13.2, sign);
@@ -217,6 +287,7 @@ export abstract class World {
     t.at(s, p);
     const side = Math.sign(off), h = Math.hypot(p.tx, p.tz);
     const g = this.blocks[Math.floor(s / this.block)] ??= new Geo(this.tone);
+    g.far = Math.abs(off) > 29;
     // "Frente" da peça aponta para a pista.
     g.place(x, ground - 0.15, z, (side * p.tz) / h, (-side * p.tx) / h);
     make(g);
@@ -319,21 +390,16 @@ export class Coast extends World {
 
   private buildSky(): void {
     const g = this.skyDome([[-0.12, HORIZON], [0.03, HORIZON], [0.16, 0x8fd6f5], [0.4, 0x4fb2ee], [0.8, 0x2b8fe0], [1.57, 0x2380d4]]);
-    const inside: P = [0, 0, 0];
-    // Sol e nuvens
-    const disc = (az: number, e: number, r: number, color: number, sy = 1) => {
-      const at = (k: number): P => {
-        const t = (k / 10) * Math.PI * 2, A = az + (Math.cos(t) * r) / Math.cos(e), E = e + Math.sin(t) * r * sy, q = 600;
-        return [Math.cos(A) * Math.cos(E) * q, Math.sin(E) * q, Math.sin(A) * Math.cos(E) * q];
-      };
-      for (let k = 1; k < 9; k++) g.tri(at(0), at(k), at(k + 1), color, inside, false);
-    };
-    disc(-0.55, 0.36, 0.055, 0xfff3b8);
+    // Sol e nuvens fofas, de base reta
+    this.puff(g, -0.55, 0.36, 0.055, 0.055, 600, 0xffeeaa, 0xfff8d0);
     const rnd = rng(3);
     for (let i = 0; i < 11; i++) {
       const az = (i / 11) * 6.28 + rnd() * 0.3, e = 0.16 + rnd() * 0.22;
-      disc(az, e, 0.1 + rnd() * 0.05, 0xffffff, 0.24);
-      disc(az + 0.07, e + 0.02, 0.055, 0xffffff, 0.45);
+      const w = 0.1 + rnd() * 0.05;
+      // As de trás primeiro
+      for (const [x, y, k, h, r] of [[-0.45, 0.004, 0.42, 0.3, 604], [0.5, 0.004, 0.45, 0.32, 603], [0.08, 0.012, 0.5, 0.42, 602], [0, 0, 1, 0.17, 600]]) {
+        this.puff(g, az + x * w, e + y, w * k, w * h, r, 0xdcebf6, 0xffffff, 0.45);
+      }
     }
     this.addSky(g);
 
@@ -345,51 +411,26 @@ export class Coast extends World {
   }
 
   private buildTerrain(): void {
-    const t = this.terrain, C = Terrain.CELL, tile = 15, rnd = rng(11);
-    const at = (i: number, j: number): P => [Terrain.MIN_X + i * C, t.h[j * t.nx + i], Terrain.MIN_Z + j * C];
-    const paint = (a: P, b: P, c: P) => {
+    const rnd = rng(11);
+    this.buildHills((a: P, b: P, c: P) => {
       const y = (a[1] + b[1] + c[1]) / 3, x = (a[0] + b[0] + c[0]) / 3;
       let color = mix(GRASS, 0x2f7d3d, Math.min(1, Math.max(0, (y - 12) / 45)));
       if (x > 285) color = y < 0.4 ? 0xbfe6cf : y < 1.3 ? 0xe2c98c : SAND;
       return mix(color, 0x000000, rnd() * 0.07);
-    };
-    for (let tj = 0; tj < t.nz - 1; tj += tile) for (let ti = 0; ti < t.nx - 1; ti += tile) {
-      const g = new Geo();
-      for (let j = tj; j < Math.min(tj + tile, t.nz - 1); j++) for (let i = ti; i < Math.min(ti + tile, t.nx - 1); i++) {
-        const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1), below: P = [a[0], -900, a[2]];
-        if (Math.max(a[1], b[1], c[1], d[1]) < -1) continue; // fundo do mar
-        g.tri(a, b, c, paint(a, b, c), below);
-        g.tri(b, d, c, paint(b, d, c), below);
-      }
-      this.add(g, this.solid, 4);
-    }
+    }, 15, -1); // sem o fundo do mar
   }
 
   private buildScenery(): void {
     const t = this.track, rnd = rng(42), put = this.put.bind(this);
-    const palm = (g: Geo) => {
-      const h = 6 + rnd() * 3.5, lx = (rnd() - 0.5) * 2, lz = rnd() * 1.6;
-      g.box(0, 0, 0, 0.6, h / 2, 0.6, 0x9a7148, { tw: 0.42, td: 0.42, tx: lx * 0.35, tz: lz * 0.35 });
-      g.box(lx * 0.35, h / 2, lz * 0.35, 0.42, h / 2, 0.42, 0xa87f54, { tw: 0.3, td: 0.3, tx: lx * 0.65, tz: lz * 0.65 });
-      const a0 = rnd() * 6, green = rnd() < 0.5 ? 0x3da64a : 0x55b848;
-      for (let i = 0; i < 7; i++) {
-        const a = a0 + (i / 7) * 6.283, c = Math.cos(a), s = Math.sin(a), r = 2.1, R = 3.9, w = 0.62;
-        const L: P = [lx + c * r - s * w, h + 0.55, lz + s * r + c * w], M: P = [lx + c * r + s * w, h + 0.55, lz + s * r - c * w];
-        g.leaf([lx, h, lz], L, M, green);
-        g.leaf(L, M, [lx + c * R, h - 1.1, lz + s * R], mix(green, 0x1d6b35, 0.25));
-      }
-      g.box(lx, h - 0.5, lz, 0.55, 0.5, 0.55, 0x7a4f2a);
-    };
+    const palm = (g: Geo) => palmTree(g, rnd, 0x9a7148, [0x3da64a, 0x55b848], 0x1d6b35);
     const tree = (g: Geo) => {
       const h = 4 + rnd() * 3, w = 3 + rnd() * 1.8, green = [0x2f8a45, 0x3f9d4b, 0x5aa83f][Math.floor(rnd() * 3)];
-      g.box(0, 0, 0, 0.6, h * 0.45, 0.6, 0x7a5636);
-      g.box(0, h * 0.35, 0, w * 0.7, h * 0.35, w * 0.7, green, { tw: w, td: w });
-      g.box(0, h * 0.7, 0, w, h * 0.45, w, mix(green, 0xffffff, 0.08), { tw: w * 0.4, td: w * 0.4 });
+      leafyTree(g, h, w, green, 0x7a5636);
     };
     const flowers = [0xf06fa5, 0xffc93c, 0xf4f4f0];
     const bush = (g: Geo) => {
       const w = 1.6 + rnd();
-      g.box(0, 0, 0, w, 0.9, w, 0x3f9d4b, { tw: w * 0.6, td: w * 0.6, top: flowers[Math.floor(rnd() * 3)] });
+      g.blob(0, -0.45, 0, w * 1.15, 1.6, w * 1.15, 0x3f9d4b, { top: flowers[Math.floor(rnd() * 3)], lump: 0.08 });
     };
     const walls = [0xff8a5c, 0xffd166, 0x5cc8c0, 0xf27ba5, 0x8fb8f0, 0xfaf3e3, 0xa5d86e];
     const house = (g: Geo) => {
@@ -405,13 +446,13 @@ export class Coast extends World {
     const kiosk = (g: Geo) => {
       const c = walls[Math.floor(rnd() * 4)];
       g.box(0, -1, 0, 4.4, 2.2, 3.4, c);
-      for (const [x, z] of [[-2, 1.5], [2, 1.5], [-2, -1.5], [2, -1.5]]) g.box(x, 1.2, z, 0.2, 1.5, 0.2, 0xfaf3e3);
-      g.box(0, 2.7, 0, 6, 1.8, 5, 0xd9b25f, { tw: 0.8, td: 0.8 });
+      for (const [x, z] of [[-2, 1.5], [2, 1.5], [-2, -1.5], [2, -1.5]]) g.cone(x, 1.2, z, 0.2, 1.5, 0.2, 0xfaf3e3, { n: 6 });
+      g.cone(0, 2.7, 0, 6.6, 1.8, 5.6, 0xe3c072, { tw: 0.8, td: 0.8, n: 12, foot: 0xc79a48 });
     };
     const umbrella = (g: Geo) => {
       const c = [0xe8412f, 0xf2c230, 0x2f7fd6, 0xff7fb0][Math.floor(rnd() * 4)];
-      g.box(0, 0, 0, 0.12, 2.2, 0.12, 0xffffff);
-      g.box(0, 2.1, 0, 2.8, 0.75, 2.8, c, { tw: 0.2, td: 0.2 });
+      g.cone(0, 0, 0, 0.12, 2.2, 0.12, 0xffffff, { n: 5 });
+      g.cone(0, 2.1, 0, 3, 0.45, 3, c, { tw: 1.9, td: 1.9, n: 10 }).cone(0, 2.55, 0, 1.9, 0.35, 1.9, mix(c, 0xffffff, 0.12), { tw: 0, td: 0, n: 10 });
       g.box(1.6, 0, 0.4, 0.7, 0.4, 1.8, 0xffffff, { top: c });
     };
 
@@ -447,12 +488,12 @@ export class Coast extends World {
     const g = new Geo();
     for (let i = 0; i < 9; i++) {
       g.place(420 + rnd() * 130, 0, -420 + i * 95, rnd() - 0.5, 1);
-      g.box(0, -0.3, 0, 3, 1.6, 9, 0xffffff, { tw: 4, td: 11 });
+      g.cone(0, -0.3, 0, 2.8, 1.6, 9, 0xffffff, { tw: 4, td: 11.5, n: 14, foot: 0xc9dbe6 });
       if (i % 2) {
-        g.box(0, 1.3, 0, 0.25, 11, 0.25, 0x7a5636);
+        g.cone(0, 1.3, 0, 0.25, 11, 0.25, 0x7a5636, { n: 5 });
         g.leaf([0, 2, 0.3], [0, 12, 0.3], [0, 2, 5], walls[i % 5]);
         g.leaf([0, 2, -0.3], [0, 11, -0.3], [0, 2, -4], 0xffffff);
-      } else g.box(0, 1.3, -1, 2.4, 2, 3.5, walls[i % 5]);
+      } else g.cone(0, 1.3, -1, 2.6, 2, 3.8, walls[i % 5], { tw: 2, td: 2.8, sq: 5, n: 12 });
     }
     this.add(g, this.thin, 3);
   }
