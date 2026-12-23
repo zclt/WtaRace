@@ -1,5 +1,5 @@
-// Pistas escuras (mina e floresta): lâmpadas gravadas nos vértices e só os faróis da pessoa somados pelo vídeo, vértice a vértice.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, Fog, Points, PointsMaterial, Scene, Vector3 } from 'three';
+// Pistas escuras (mina, floresta, parque e terror): lâmpadas gravadas nos vértices e só os faróis da pessoa somados pelo vídeo, vértice a vértice.
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, Fog, type MeshBasicMaterial, Points, PointsMaterial, Scene, Vector3 } from 'three';
 import { canvas } from './city.ts';
 import { type Geo, type Lamps } from './geo.ts';
 import { newSample, type Track } from './track.ts';
@@ -46,10 +46,28 @@ export abstract class Night extends World {
     this.lit = lit;
     scene.background = new Color(dark);
     scene.fog = new Fog(dark, near, far);
-    for (const m of [this.solid, this.thin]) m.onBeforeCompile = (shader) => {
+    for (const m of [this.solid, this.thin]) this.headlit(m);
+  }
+
+  /** Névoa rasteira, de 0 (sem) para cima: o chão some antes do que está de pé nele. */
+  protected readonly mist: number = 0;
+
+  /** Faróis somados à luz gravada. `move` desloca cada ponto conforme `aSway`, também nas peças repetidas. */
+  protected headlit(m: MeshBasicMaterial, move?: { clock: { value: number }; speed: number }): void {
+    const at = move ? '(instanceMatrix * vec4(position, 1.)).xyz' : 'position', rate = { value: move?.speed ?? 0 };
+    m.customProgramCacheKey = () => `noite ${!!move} ${this.mist}`;
+    m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.car);
+      if (move) {
+        shader.uniforms.uClock = move.clock;
+        shader.uniforms.uRate = rate;
+        shader.vertexShader = 'uniform float uClock, uRate; attribute vec4 aSway;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+          'vec3 transformed = position + aSway.xyz * sin(uClock * uRate + aSway.w + (instanceMatrix[3].x + instanceMatrix[3].z) * .3);');
+      }
+      if (this.mist) shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+        vFogDepth *= 1. + ${this.mist.toFixed(2)} * (1. - smoothstep(-1.5, 3.5, ${at}.y - uCar.y));`);
       shader.vertexShader = 'attribute vec3 aLight; uniform vec3 uCar, uDir;\n' + shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
-        vec3 toV = position - uCar, lum = aLight * 2.;
+        vec3 toV = ${at} - uCar, lum = aLight * 2.;
         float ahead = dot(toV, uDir), wide = length(toV - uDir * ahead);
         float beam = smoothstep(-1., 7., ahead) * (1. - smoothstep(35., 115., ahead)) * (1. - smoothstep(.3, 1., wide / (5. + max(ahead, 0.) * .32)));
         vColor.rgb *= max(lum, min(lum + vec3(1., .92, .74) * beam, vec3(1.15)));`);
@@ -93,12 +111,12 @@ export abstract class Night extends World {
   }
 
   /** Halo de todas as luminárias, em um desenho só. */
-  protected buildGlow(): void {
+  protected buildGlow(lamps = this.lamps): void {
     const [c, x] = canvas(64, 64), g = x.createRadialGradient(32, 32, 1, 32, 32, 32);
     g.addColorStop(0, 'rgba(255,220,150,.85)'); g.addColorStop(0.25, 'rgba(255,175,80,.3)'); g.addColorStop(1, 'rgba(255,140,50,0)');
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     const b = new BufferGeometry();
-    b.setAttribute('position', new BufferAttribute(new Float32Array(this.lamps.flatMap((l) => [l.p[0], l.p[1] - 0.1, l.p[2]])), 3));
+    b.setAttribute('position', new BufferAttribute(new Float32Array(lamps.flatMap((l) => [l.p[0], l.p[1] - 0.1, l.p[2]])), 3));
     const m = new Points(b, new PointsMaterial({ map: new CanvasTexture(c), size: 3.6, transparent: true, blending: AdditiveBlending, depthWrite: false }));
     m.renderOrder = 13;
     this.scene.add(m);

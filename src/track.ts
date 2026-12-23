@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -367,7 +367,23 @@ export function oceanLand(x: number, z: number): number {
   const v = Math.max(0, Math.abs(z - 62) - 208);
   return 78 + 7 * Math.sin(z * 0.031) + 5 * Math.sin(z * 0.067 + 1) - Math.hypot(x - 256, v * 1.05);
 }
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN];
+/**
+ * Noite de lua vermelha em campo aberto, com o castelo no meio: fazenda na largada, milharal ao norte, a vila dos mortos
+ * a leste, a planície dos lobisomens ao sul, a estrada do castelo, e mais milho até a fazenda.
+ */
+export const HORROR: TrackDef = {
+  id: 'terror', name: 'Noite do Terror', short: 'Terror', theme: 'horror',
+  note: 'Noite de lua vermelha em campo aberto. Zumbis saem do milharal, lobisomens correm pela planície e vampiros vigiam a estrada do castelo. Sem obstáculos: eles só assustam.',
+  points: streets([-390, 9, 190], [
+    [-390, 12, -430, 105], [20, 15, -430, 100], [50, 13, -170, 80], [320, 12, -200, 95], [340, 9, 430, 105], [100, 9, 430, 85],
+    [60, 12, 130, 85], [-170, 13, 150, 75], [-200, 9, 440, 80], [-390, 9, 440, 80],
+  ]),
+};
+/** Trechos da Noite do Terror, em metros a partir da largada. */
+export const DREAD = { corn: [480, 900], village: [1170, 1640], wolves: [1720, 2230], castle: [2290, 2610], maize: [2690, 3010] } satisfies Record<string, [number, number]>;
+/** Morro do castelo, visto de quase toda a volta. */
+export const CASTLE = { x: -165, z: -25, r: 95, h: 24 };
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR];
 
 const STEP = 2;
 
@@ -610,6 +626,13 @@ export class Terrain {
         const land = oceanLand(x, z), floor = -26.5 + 2 * Math.sin(x * 0.031 + 1.7 * Math.sin(z * 0.017)) + 1.5 * Math.sin(z * 0.043);
         h += smooth(28, 52, d) * smooth(8, 40, land) * (x < 250 ? 7 : 2) - (h + 5) * smooth(26, -10, land);
         this.h[j * this.nx + i] = h + (floor - h) * smooth(-8, -70, land);
+        continue;
+      }
+      if (track.def.theme === 'horror') {
+        // Planície aberta, com ondas baixas; só o morro do castelo se destaca
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.017 + z * 0.008) + 0.2 * Math.sin(z * 0.023 - x * 0.011 + 1);
+        h += smooth(28, 110, d) * 4 * roll + smooth(170, 300, d) * 12 * roll;
+        this.h[j * this.nx + i] = h + CASTLE.h * smooth(CASTLE.r, 26, Math.hypot(x - CASTLE.x, z - CASTLE.z)) * smooth(40, 90, d);
         continue;
       }
       if (track.def.theme === 'west') {

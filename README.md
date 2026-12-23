@@ -1,14 +1,15 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em catorze pistas: Costa do Coqueiral
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em quinze pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
 Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
 Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
 no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu), Terra Devastada
 (cidade em ruínas ao pôr do sol, com obstáculos na pista), Parque das Luzes (parque de diversões à noite, com fogos de
 artifício), Ilha da Magia (Florianópolis no fim da tarde: Beira-Mar Norte, ponte Hercílio Luz e SC-403), Coração da
-Amazônia (floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada) e Travessia Oceânica
-(ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro). Há dois modos, escolhidos no menu:
+Amazônia (floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada), Travessia Oceânica
+(ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro) e Noite do Terror (campo aberto e milharais
+sob a lua vermelha, com zumbis, lobisomens e vampiros). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4, 3, 2 e 1 ponto. A classificação aparece
@@ -121,6 +122,7 @@ Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.githu
 | `src/island.ts` | Cenário de Florianópolis: avenida, ponte, rodovia, dunas e baía |
 | `src/jungle.ts` | Cenário da Amazônia: mata, túnel, aldeia, lago, ponte, garimpo, queimada e bichos |
 | `src/ocean.ts`, `src/ships.ts`, `src/sealife.ts` | Cenário do alto-mar (ilha, ponte e túnel de vidro), navios e pesqueiros, e os bichos do mar |
+| `src/horror.ts`, `src/monsters.ts` | Cenário da Noite do Terror (fazenda, milharais, vila, planície e castelo) e os zumbis, vampiros, lobisomens e morcegos |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/smooth.ts` | Suavização dos contornos |

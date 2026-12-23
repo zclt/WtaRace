@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
+import { CASTLE, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -109,4 +109,21 @@ test('Travessia Oceânica: em terra só na ilha; o resto é ponte sobre o mar, c
   assert.ok(land < t.length * 0.2 && deep > 450);
   // Altura para o navio passar embaixo do vão estaiado
   assert.ok(t.at(921, p).y > 28 && Math.abs(t.k[t.index(921)]) < 1 / 400);
+});
+
+test('Noite do Terror: campo aberto em volta da pista, castelo no alto e trechos na ordem', () => {
+  const t = new Track(HORROR), g = new Terrain(t), p = newSample();
+  let last = PIT.end;
+  for (const [a, b] of [DREAD.corn, DREAD.village, DREAD.wolves, DREAD.castle, DREAD.maize]) { assert.ok(a > last && b > a); last = b; }
+  assert.ok(last < t.length - 100);
+  let high = 0, near = Infinity;
+  for (let s = 0; s < t.length; s += 10) {
+    t.at(s, p);
+    const h = Math.hypot(p.tx, p.tz);
+    near = Math.min(near, Math.hypot(p.x - CASTLE.x, p.z - CASTLE.z));
+    for (const x of [-60, -40, 40, 60]) high = Math.max(high, g.at(p.x - (p.tz / h) * x, p.z + (p.tx / h) * x) - p.y);
+  }
+  console.log(`terreno até ${high.toFixed(1)} m acima da pista, castelo a ${near.toFixed(0)} m`);
+  assert.ok(high < 4 && near > CASTLE.r + 30);
+  assert.ok(g.at(CASTLE.x, CASTLE.z) > 28);
 });

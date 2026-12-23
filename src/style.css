@@ -43,10 +43,11 @@ body { --ink: #060912; --soft: #b4c0d6; --line: #ffffff2e; --accent: #35e4d4; }
 [data-theme="island"] { --accent: #ffc27a; }
 [data-theme="jungle"] { --accent: #4fe08a; }
 [data-theme="ocean"] { --accent: #4cc4ff; }
+[data-theme="horror"] { --accent: #ff5a3c; }
 
 /* Telas: sem desfoque nem sombra, que pesam demais no vídeo integrado */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: safe center; align-items: flex-start; gap: 1.3rem; padding: 5vh 3rem 5vh 4vw; width: min(44rem, 100%); background: #060912eb; border-right: 2px solid var(--accent); overflow: auto; scrollbar-color: #ffffff59 transparent; color: #eef4ff; font: 400 1rem/1.45 Bahnschrift, "Segoe UI", sans-serif; }
-.screen:has(table.cup) { width: min(58rem, 100%); }
+.screen:has(table.cup) { width: min(68rem, 100%); }
 .screen:has(> [hidden] table.cup) { width: min(44rem, 100%); }
 h1 { font-size: 2.1rem; line-height: 1; font-weight: 700; font-style: italic; text-transform: uppercase; }
 h2 { font-size: 3.4rem; line-height: 1; font-weight: 700; text-wrap: balance; }
@@ -86,7 +87,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 .switch [aria-pressed="true"], .switch [aria-pressed="true"]:hover { background: var(--accent); color: var(--ink); }
 .switch:last-child { margin-left: auto; }
 #stage { align-self: center; display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; max-width: 30rem; }
-#stage:has(#cup:not([hidden])) { max-width: 54rem; width: 100%; }
+#stage:has(#cup:not([hidden])) { max-width: 62rem; width: 100%; }
 #trackNo { color: var(--accent); font-size: 1.1rem; font-weight: 600; margin-bottom: -.7rem; }
 #trackNote:empty { display: none; }
 #rivals { color: var(--soft); }
@@ -98,7 +99,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #trackInfo dl { display: grid; grid-template-columns: auto auto; gap: .8rem 1.8rem; }
 #trackInfo dt { color: var(--soft); font-size: .95rem; }
 #trackInfo dd { font-size: 1.5rem; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
-#tracks { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: .45rem; }
+#tracks { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: .45rem; }
 #tracks button { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .4rem; min-height: 8.6rem; padding: .7rem .65rem; background: #111726; border-top: 3px solid #4a5468; text-align: left; font-size: 1rem; line-height: 1.15; }
 #tracks button:hover { background: #222a3d; border-color: var(--accent); }
 #tracks small { position: absolute; top: .6rem; left: .8rem; font-size: 1rem; color: var(--soft); }
