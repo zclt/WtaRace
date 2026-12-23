@@ -1,6 +1,6 @@
 // Carro esportivo inventado (Sabiá GT). Uma malha por carro, mais freio e chama do nitro.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Points, type ShaderMaterial } from 'three';
-import { Geo, mix } from './geo.ts';
+import { Geo, gridNormals, mix } from './geo.ts';
 import type { Car } from './sim.ts';
 import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
 import { dustTrail } from './weather.ts';
@@ -40,7 +40,7 @@ function spray(colors: number[]): BufferGeometry {
   for (const s of [-1, 1]) for (let i = 0; i < 26; i++) {
     // Pelotas pequenas em leque: quanto mais longe do pneu, mais altas e abertas.
     const f = (i + 1) / 26, a = (i * 0.618) % 1, b = (i * 0.414) % 1, r = 0.09 + 0.13 * ((i * 0.732) % 1);
-    g.box(s * (0.9 + (a - 0.35) * f * 1.6), 0.05 + b * f * 1.5, -1.9 - f * 2.6, r, r, r, colors[i % colors.length], { tw: r * 0.5, td: r * 0.5, lit: false });
+    g.blob(s * (0.9 + (a - 0.35) * f * 1.6), 0.05 + b * f * 1.5, -1.9 - f * 2.6, r, r, r, colors[i % colors.length], { n: 6, rings: 3, lit: false });
   }
   return g.build();
 }
@@ -49,27 +49,66 @@ let flameGeo: BufferGeometry | null = null;
 const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9] };
 const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28 };
 
-function body(color: number, night: boolean, theme: Theme): BufferGeometry {
-  const g = new Geo(night ? [0.74, 0.76, 0.92] : TONE[theme]).place(0, 0, 0), dark = mix(color, 0x000000, 0.35), black = 0x1c1e26, glass = 0x27384d;
-  // Sombra simples no chão
-  g.quad([-1.15, 0.04, -2.35], [1.15, 0.04, -2.35], [1.15, 0.04, 2.35], [-1.15, 0.04, 2.35], night ? 0x0d0e18 : SHADOW[theme] ?? 0x24262e, [0, -50, 0], false);
-  g.box(0, 0.24, 0, 1.92, 0.3, 4.3, dark, { tw: 1.96, td: 4.4 });
-  g.box(0, 0.54, -0.95, 1.94, 0.34, 2.4, color, { tw: 1.76, td: 2.2, tz: 0.05 }); // traseira
-  g.box(0, 0.54, 1.2, 1.94, 0.2, 2, color, { tw: 1.7, td: 1.7, tz: -0.15 }); // capô
-  g.box(0, 0.74, 0.95, 0.5, 0.1, 1.3, 0xffffff, { tw: 0.36, td: 1 }); // faixa do capô
-  g.box(0, 0.8, -0.35, 1.62, 0.46, 2.1, glass, { tw: 1.16, td: 0.95, tz: -0.12, top: color }); // cabine
-  g.box(0, 1.26, -0.47, 0.42, 0.02, 0.95, 0xffffff);
-  g.box(0, 0.88, -1.62, 1.3, 0.05, 0.75, black); // grade do motor
-  for (const s of [-1, 1]) {
-    g.box(s * 0.72, 0.86, -1.95, 0.1, 0.32, 0.25, dark);
-    g.box(s * 0.62, 0.56, -2.2, 0.55, 0.17, 0.06, 0x8f1a14, { lit: !night }); // lanternas
-    g.box(s * 0.66, 0.56, 2.08, 0.42, 0.13, 0.1, 0xfff6cf, { lit: !night }); // faróis
-    g.box(s * 0.35, 0.3, -2.24, 0.18, 0.13, 0.12, 0xb8bcc8); // escapes
-    g.wheel(s * 0.9, 0.35, 1.35, 0.35, 0.3, black, 0xc9ccd6);
-    g.wheel(s * 0.9, 0.38, -1.35, 0.38, 0.36, black, 0xc9ccd6);
+type P = [number, number, number];
+/** Cortes da carroceria, da frente para trás: z, meia largura e altura da soleira, da cintura, do ombro, da borda de cima e altura no meio. */
+const HULL = [
+  [2.16, 0.66, 0.3, 0.74, 0.4, 0.72, 0.5, 0.58, 0.56, 0.58],
+  [2.02, 0.82, 0.26, 0.9, 0.4, 0.88, 0.54, 0.74, 0.62, 0.65],
+  [1.6, 0.88, 0.24, 0.98, 0.44, 0.96, 0.62, 0.82, 0.71, 0.74],
+  [1, 0.9, 0.24, 0.96, 0.46, 0.95, 0.68, 0.84, 0.77, 0.81],
+  [0.2, 0.9, 0.24, 0.94, 0.46, 0.94, 0.72, 0.84, 0.81, 0.85],
+  [-0.7, 0.9, 0.24, 0.96, 0.46, 0.96, 0.76, 0.86, 0.85, 0.88],
+  [-1.4, 0.92, 0.24, 1, 0.48, 1, 0.78, 0.88, 0.88, 0.91],
+  [-2, 0.9, 0.26, 0.97, 0.5, 0.97, 0.76, 0.86, 0.87, 0.9],
+  [-2.18, 0.84, 0.3, 0.92, 0.5, 0.92, 0.74, 0.82, 0.83, 0.86],
+];
+
+/** Carroceria em uma casca só, de cantos arredondados. */
+function hull(g: Geo, color: number, dark: number): void {
+  const rows = HULL.map(([z, a, ya, b, yb, c, yc, d, yd, top]): P[] => {
+    const half: [number, number][] = [[a, ya], [b, yb], [c, yc], [d, yd], [d * 0.5, (yd + top * 3) / 4]];
+    return [...half.map(([x, y]): P => [-x, y, -z]), [0, top, -z], ...half.reverse().map(([x, y]): P => [x, y, -z])];
+  });
+  const low = mix(color, dark, 0.75);
+  g.sheet(rows, gridNormals(rows), (_, q) => (q === 0 || q === 10 ? dark : q === 1 || q === 9 ? low : color), () => [0, 0.45, 0], 0, rows.length - 1, 0.12);
+  // Frente e traseira
+  for (const [k, out] of [[0, -1], [rows.length - 1, 1]]) {
+    const r = rows[k], mid: P = [0, 0.5, r[0][2] + out * 0.04], n: P = [0, 0.15, out];
+    for (let q = 0; q < r.length; q++) {
+      const a = r[q], b = r[(q + 1) % r.length], c = (p: P) => (p[1] < 0.42 ? dark : low);
+      g.soft([mid, a, b], [n, n, n], [low, c(a), c(b)], [0, 0.45, 0]);
+    }
   }
-  g.box(0, 1.17, -2, 1.9, 0.07, 0.42, color); // aerofólio
-  g.box(0, 0.54, -2.18, 0.5, 0.17, 0.05, 0xfaf3e3); // placa
+}
+
+function body(color: number, night: boolean, theme: Theme): BufferGeometry {
+  const g = new Geo(night ? [0.74, 0.76, 0.92] : TONE[theme]).place(0, 0, 0), dark = mix(color, 0x000000, 0.45), black = 0x1c1e26, glass = 0x27384d;
+  // Sombra simples no chão
+  g.cone(0, 0.03, 0, 2.3, 0.01, 4.7, 0, { top: night ? 0x0d0e18 : SHADOW[theme] ?? 0x24262e, sq: 5, n: 20, lit: false });
+  g.gloss = night ? 0.12 : 0.3;
+  hull(g, color, dark);
+  g.cone(0, 0.8, 1.05, 0.5, 0.045, 1.55, 0xffffff, { tw: 0.44, td: 1.5, sq: 6, n: 12 }); // faixa do capô
+  // Cabine: vidro, teto pintado e faixa
+  const roof = { sq: 3.4, n: 20 };
+  g.cone(0, 0.78, -0.35, 1.68, 0.4, 2.3, glass, { tw: 1.3, td: 1.3, tz: -0.1, foot: 0x1b2839, ...roof });
+  g.cone(0, 1.18, -0.45, 1.3, 0.07, 1.3, color, { tw: 1.12, td: 1.06, tz: -0.01, ...roof });
+  g.cone(0, 1.25, -0.46, 1.12, 0.03, 1.06, color, { tw: 0.84, td: 0.78, ...roof });
+  g.cone(0, 1.27, -0.46, 0.4, 0.025, 0.84, 0xffffff, { sq: 6, n: 12 });
+  g.cone(0, 0.87, -1.62, 1.24, 0.05, 0.62, black, { sq: 6, n: 12 }); // grade do motor
+  g.gloss = 0;
+  for (const s of [-1, 1]) {
+    g.cone(s * 0.72, 0.84, -1.95, 0.12, 0.34, 0.28, dark, { tw: 0.09, td: 0.22, n: 6 });
+    g.box(s * 0.62, 0.56, -2.19, 0.55, 0.17, 0.08, 0x8f1a14, { lit: !night }); // lanternas
+    g.blob(s * 0.6, 0.5, 2.02, 0.36, 0.13, 0.26, 0xfff6cf, { n: 8, rings: 3, foot: 0xfff6cf, lit: !night }); // faróis
+    g.wheel(s * 0.35, 0.36, -2.22, 0.08, 0.16, 0xb8bcc8, 0x2a2c34, 0, 8); // escapes
+    g.wheel(s * 0.9, 0.35, 1.35, 0.35, 0.3, black, 0xc9ccd6, s);
+    g.wheel(s * 0.9, 0.38, -1.35, 0.38, 0.36, black, 0xc9ccd6, s);
+    g.blob(s * 0.98, 0.84, 0.5, 0.26, 0.16, 0.2, color, { n: 6, rings: 3 }); // retrovisores
+  }
+  g.gloss = night ? 0.1 : 0.25;
+  g.cone(0, 1.17, -2, 1.94, 0.07, 0.46, color, { tw: 1.9, td: 0.38, sq: 7, n: 16, foot: dark }); // aerofólio
+  g.gloss = 0;
+  g.box(0, 0.54, -2.19, 0.5, 0.17, 0.08, 0xfaf3e3); // placa
   return g.build();
 }
 
@@ -93,9 +132,8 @@ export class CarView {
       for (const s of [-1, 1]) g.box(s * 0.62, 0.55, -2.25, 0.6, 0.2, 0.05, 0xffffff, { lit: false });
       brakeGeo = g.build();
       for (const s of [-1, 1]) {
-        g.box(s * 0.35, 0.22, -2.75, 0.02, 0.28, 1, 0xff8a1f, { tw: 0.02, lit: false });
-        g.box(s * 0.35, 0.26, -2.6, 0.3, 0.2, 0.7, 0x8fd6ff, { tw: 0.2, lit: false });
-        g.box(s * 0.35, 0.3, -3.1, 0.14, 0.12, 0.8, 0xffb02e, { lit: false });
+        g.blob(s * 0.35, 0.24, -2.95, 0.24, 0.24, 1.4, 0xffa02a, { n: 8, rings: 5, lit: false });
+        g.blob(s * 0.35, 0.21, -2.6, 0.32, 0.3, 0.8, 0x8fd6ff, { n: 8, rings: 5, lit: false });
       }
       flameGeo = g.build();
     }

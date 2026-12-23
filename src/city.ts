@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { Geo, mix } from './geo.ts';
 import { newSample, PIT, SHOULDER, shoulderDrop, Terrain, Track } from './track.ts';
-import { rng, World, type P } from './world.ts';
+import { leafyTree, rng, World, type P } from './world.ts';
 
 const HORIZON = 0x2b2654;
 const MOONLIGHT: P = [0.42, 0.46, 0.74];
@@ -234,7 +234,7 @@ export class City extends World {
     for (let i = 0; i < this.posts; i++) {
       const s = i * this.gap, side = i & 1 ? 1 : -1;
       this.put(s, side * 14.4, (g) => {
-        g.box(0, 0, 0, 0.32, 8.2, 0.32, 0x8a8fa8, { tw: 0.2, td: 0.2 });
+        g.cone(0, 0, 0, 0.36, 8.2, 0.36, 0x8a8fa8, { tw: 0.2, td: 0.2, n: 7 });
         g.box(0, 8, 1.6, 0.16, 0.16, 3.4, 0x8a8fa8);
         g.box(0, 7.82, 3.2, 0.6, 0.18, 1.3, WARM, { lit: false });
       }, 13);
@@ -251,15 +251,15 @@ export class City extends World {
 
     const tree = (q: Geo) => {
       const h = 4 + rnd() * 2, w = 2.6 + rnd();
-      q.box(0, 0, 0, 1.6, 0.5, 1.6, 0x9a96a8);
-      q.box(0, 0.4, 0, 0.35, h * 0.5, 0.35, 0x7a5636);
-      q.box(0, h * 0.42, 0, w * 0.7, h * 0.3, w * 0.7, 0x3f9d6a, { tw: w, td: w });
-      q.box(0, h * 0.72, 0, w, h * 0.4, w, 0x55b07a, { tw: w * 0.4, td: w * 0.4 });
+      q.cone(0, 0, 0, 1.6, 0.5, 1.6, 0x9a96a8, { n: 10 });
+      leafyTree(q, h, w, 0x46a570, 0x7a5636);
     };
     const paints = [0xd9dce8, 0x5a78c8, 0xb84a5a, 0x5f6478, 0xd0a840];
     const parked = (q: Geo) => {
       const c = paints[Math.floor(rnd() * paints.length)];
-      q.box(0, 0.25, 0, 4.2, 0.6, 1.8, c).box(-0.1, 0.85, 0, 2.5, 0.55, 1.6, 0x2a3350, { tw: 1.7, td: 1.35, top: c });
+      q.cone(0, 0.25, 0, 4.2, 0.4, 1.8, c, { tw: 4.3, td: 1.9, sq: 5, n: 16, foot: mix(c, 0x000000, 0.4) }).cone(0, 0.65, 0, 4.3, 0.22, 1.9, c, { tw: 3.9, td: 1.65, sq: 5, n: 16 });
+      q.cone(-0.1, 0.86, 0, 2.7, 0.5, 1.6, 0x2a3350, { tw: 1.8, td: 1.3, sq: 4, n: 16 }).cone(-0.1, 1.36, 0, 1.8, 0.07, 1.3, c, { tw: 1.5, td: 1.05, sq: 4, n: 16 });
+      for (const x of [-1.35, 1.35]) q.cone(x, 0, 0, 0.7, 0.55, 1.86, 0x15161e, { sq: 5, n: 12 });
     };
     for (let s = 8; s < t.length - 8; s += 11) for (const side of [-1, 1]) {
       if (side > 0 && s > PIT.start - 30 && s < PIT.end + 20) continue;

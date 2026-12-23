@@ -55,8 +55,9 @@ export class West extends World {
     // Nuvens carregadas, mais escuras embaixo
     for (let i = 0; i < 30; i++) {
       const az = (i / 30) * 6.283 + rnd() * 0.2, e = 0.17 + rnd() * 0.5, w = 0.2 + rnd() * 0.18, h = 0.04 + rnd() * 0.04;
-      const at = (k: number, up: number, r: number): P => { const a = (k / 9) * 6.283; return onSky(az + (Math.cos(a) * w) / Math.cos(e), e + up + Math.sin(a) * h * (Math.sin(a) < 0 ? 0.4 : 1), r); };
-      for (const [up, r, c] of [[0.012, 588, mix(0x8a8a92, 0xa9a29d, rnd())], [0, 584, mix(0x50545f, 0x666873, rnd())]]) for (let k = 1; k < 8; k++) g.tri(at(0, up, r), at(k, up, r), at(k + 1, up, r), c, inside, false);
+      const light = mix(0x8a8a92, 0xa9a29d, rnd()), dark = mix(0x50545f, 0x666873, rnd());
+      this.puff(g, az, e + 0.012, w, h, 588, dark, light, 0.4);
+      this.puff(g, az, e, w * 0.94, h * 0.85, 584, dark, mix(dark, light, 0.75), 0.4);
     }
     // Mesetas no horizonte
     for (let az = 0; az < 6.28;) {
@@ -89,19 +90,26 @@ export class West extends World {
     const wood = () => WOOD[Math.floor(rnd() * 4)];
     const cactus = (g: Geo) => {
       const h = 3 + rnd() * 2.5, c = rnd() < 0.5 ? 0x4f8a4a : 0x5f9650;
-      g.box(0, -0.3, 0, 0.75, h, 0.75, c, { tw: 0.6, td: 0.6 });
-      for (const q of [-1, 1]) if (rnd() < 0.85) { const y = h * (0.3 + rnd() * 0.25); g.box(q * 0.75, y, 0, 0.9, 0.42, 0.42, c).box(q * 1.1, y, 0, 0.42, 1 + rnd(), 0.42, c, { tw: 0.32, td: 0.32 }); }
+      const light = mix(c, 0xffffff, 0.1);
+      g.cone(0, -0.3, 0, 0.8, h, 0.8, light, { tw: 0.72, td: 0.72, foot: c }).blob(0, h - 0.66, 0, 0.72, 0.72, 0.72, light, { foot: light });
+      for (const q of [-1, 1]) if (rnd() < 0.85) {
+        const y = h * (0.3 + rnd() * 0.25), up = 1 + rnd();
+        g.blob(q * 0.65, y - 0.02, 0, 1.3, 0.46, 0.46, c).cone(q * 1.1, y + 0.18, 0, 0.44, up - 0.18, 0.44, light, { tw: 0.38, td: 0.38, foot: c }).blob(q * 1.1, y + up - 0.19, 0, 0.38, 0.38, 0.38, light, { rings: 3, foot: light });
+      }
     };
     const rock = (g: Geo) => {
       const w = 1.8 + rnd() * 3, h = 1 + rnd() * 2.4;
-      g.box(0, -0.8, 0, w, h * 0.55 + 0.8, w * 0.8, 0x9c5636, { tw: w * 1.05, td: w * 0.85 }).box(0, h * 0.55, 0, w * 1.05, h * 0.5, w * 0.85, 0xc27a4c, { tw: w * 0.6, td: w * 0.5, tx: rnd() - 0.5 });
+      const x = rnd() - 0.5;
+      g.blob(0, -h * 0.5, 0, w * 1.2, h * 1.6, w, 0xb06a42, { lump: 0.1, crisp: 0.3, foot: 0x8c4c30, top: 0xc27a4c });
+      if (!g.far) g.blob(x - w * 0.45, -h * 0.3, w * 0.25, w * 0.6, h * 0.9, w * 0.55, 0x9c5636, { n: 7, lump: 0.1, crisp: 0.3, top: 0xc27a4c });
     };
     const butte = (g: Geo) => {
       const h = 14 + rnd() * 14, w = 7 + rnd() * 6;
-      g.box(0, -4, 0, w * 1.7, h * 0.35 + 4, w * 1.6, 0xa85c38, { tw: w * 1.1, td: w * 1.05 });
-      for (let k = 0; k < 3; k++) g.box(0, h * (0.35 + k * 0.22), 0, w * (1 - k * 0.04), h * 0.22, w * (0.95 - k * 0.04), k % 2 ? RED : 0xcf7f4c);
+      const q = { n: 14, sq: 2.6, crisp: 0.2 };
+      g.cone(0, -4, 0, w * 1.9, h * 0.35 + 4, w * 1.8, 0xb5663e, { tw: w * 1.12, td: w * 1.06, foot: 0x9a5232, ...q });
+      for (let k = 0; k < 3; k++) { const W = w * (1.06 - k * 0.05); g.cone(0, h * (0.35 + k * 0.22), 0, W, h * 0.22, W * 0.95, k % 2 ? RED : 0xcf7f4c, { tw: W * 0.95, td: W * 0.9, ...q }); }
     };
-    const bush = (g: Geo) => { const w = 0.9 + rnd() * 0.8; g.box(0, -0.1, 0, w * 0.7, w * 0.5, w * 0.7, 0x9a8a4a, { tw: w, td: w }).box(0, w * 0.4, 0, w, w * 0.5, w, 0xb09c58, { tw: w * 0.5, td: w * 0.5 }); };
+    const bush = (g: Geo) => { const w = 0.9 + rnd() * 0.8; g.blob(0, -0.2, 0, w * 1.1, w * 1.05, w * 1.1, 0xa59350, { lump: 0.1, foot: 0x7f7040, top: 0xbba862 }); };
     const names = [0xf0e2c0, 0xe8412f, 0x2f6f8f, 0xd9a441];
     /** Casa com fachada alta, varanda e tábua do letreiro. */
     const shop = (g: Geo) => {
@@ -116,20 +124,26 @@ export class West extends World {
     };
     const tower = (g: Geo) => {
       for (const x of [-1.4, 1.4]) for (const z of [-1.4, 1.4]) g.box(x, -0.5, z, 0.3, 6.5, 0.3, 0x6d4a34, { tx: -x * 0.15, tz: -z * 0.15 });
-      g.box(0, 5.8, 0, 3.8, 3, 3.8, 0x9a6a42).box(0, 6.4, 0, 3.95, 0.25, 3.95, 0x55565f).box(0, 8, 0, 3.95, 0.25, 3.95, 0x55565f).box(0, 8.8, 0, 4.4, 1.6, 4.4, 0x6d4a34, { tw: 0.3, td: 0.3 });
+      const n = 14;
+      g.cone(0, 5.8, 0, 4, 3, 4, 0x9a6a42, { n }).cone(0, 6.4, 0, 4.12, 0.25, 4.12, 0x55565f, { n }).cone(0, 8, 0, 4.12, 0.25, 4.12, 0x55565f, { n }).cone(0, 8.8, 0, 4.7, 1.6, 4.7, 0x6d4a34, { tw: 0, td: 0, n });
     };
     const mill = (g: Geo) => {
       for (const q of [-1, 1]) g.box(q * 1.1, -0.5, 0, 0.25, 9, 0.25, 0x8a8078, { tx: -q * 0.95 });
       g.box(0, 3, 0, 1.6, 0.16, 0.16, 0x8a8078).box(0, 6, 0, 0.9, 0.16, 0.16, 0x8a8078);
       for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283, b = a + 0.45, r = 2.1; g.leaf([0, 8.6, 0.4], [Math.cos(a) * r, 8.6 + Math.sin(a) * r, 0.4], [Math.cos(b) * r, 8.6 + Math.sin(b) * r, 0.6], k % 2 ? 0xe8e0d0 : 0xb8b0a4); }
     };
+    /** Roda de madeira, de frente para a pista. */
+    const disc = (g: Geo, x: number, y: number, z: number, r: number) => {
+      const n = 12, at = (i: number, k: number): P => { const a = (i / n) * 6.283; return [x + Math.cos(a) * r * k, y + Math.sin(a) * r * k, z]; };
+      for (let i = 0; i < n; i++) { g.leaf([x, y, z], at(i, 0.8), at(i + 1, 0.8), i % 2 ? 0x7a553c : 0x5f4030); g.leaf(at(i, 0.8), at(i, 1), at(i + 1, 1), 0x4a3024); g.leaf(at(i, 0.8), at(i + 1, 1), at(i + 1, 0.8), 0x4a3024); }
+    };
     const wagon = (g: Geo) => {
-      g.box(0, 0.7, 0, 4.2, 0.8, 1.9, 0x8d5f3c).box(0, 1.5, 0, 3.8, 1.7, 1.9, 0xf0e6d0, { tw: 3.4, td: 0.9 });
-      for (const x of [-1.4, 1.4]) for (const z of [-1.05, 1.05]) g.box(x, 0, z, 1.3, 1.3, 0.14, 0x5f4030);
+      g.box(0, 0.7, 0, 4.2, 0.8, 1.9, 0x8d5f3c).box(0, 1.5, 0, 3.8, 0.8, 2, 0xf0e6d0).box(0, 2.3, 0, 3.8, 0.6, 2, 0xf4ebd8, { tw: 3.7, td: 1.3 }).box(0, 2.9, 0, 3.7, 0.25, 1.3, 0xf8f0e0, { tw: 3.6, td: 0.4 });
+      for (const x of [-1.4, 1.4]) for (const z of [-1.05, 1.05]) disc(g, x, 0.65, z, 0.68);
     };
     const fence = (g: Geo) => { for (const x of [-2.4, 0, 2.4]) g.box(x, -0.3, 0, 0.2, 1.5, 0.2, 0x7a5a48); for (const y of [0.4, 0.85]) g.box(0, y, 0, 5.4, 0.16, 0.12, 0x9a7a5a); };
-    const barrel = (g: Geo) => { g.box(0, -0.1, 0, 0.8, 0.6, 0.8, 0x8a5a3a, { tw: 1, td: 1 }).box(0, 0.5, 0, 1, 0.6, 1, 0x8a5a3a, { tw: 0.8, td: 0.8, top: 0x4a3024 }); };
-    const skull = (g: Geo) => { g.box(0, -0.1, 0, 0.7, 0.6, 0.9, 0xf4ead4, { tw: 0.9 }); for (const q of [-1, 1]) g.box(q * 0.7, 0.35, 0, 0.7, 0.2, 0.2, 0xe4d8bc, { tx: q * 0.3, tw: 0.2, tz: 0.2 }); };
+    const barrel = (g: Geo) => { g.cone(0, -0.1, 0, 0.85, 0.6, 0.85, 0x8a5a3a, { tw: 1.05, td: 1.05 }).cone(0, 0.5, 0, 1.05, 0.6, 1.05, 0x8a5a3a, { tw: 0.85, td: 0.85, top: 0x4a3024 }); };
+    const skull = (g: Geo) => { g.blob(0, -0.1, 0, 0.95, 0.75, 1, 0xf4ead4); for (const q of [-1, 1]) g.box(q * 0.7, 0.35, 0, 0.7, 0.2, 0.2, 0xe4d8bc, { tx: q * 0.3, tw: 0.2, tz: 0.2 }); };
 
     for (let s = 0, i = 0; s < L - 5; s += 11, i++) {
       const town = s < 430 || s > L - 150;

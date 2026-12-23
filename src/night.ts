@@ -89,7 +89,7 @@ export abstract class Night extends World {
   }
 
   protected lantern(g: Geo, x: number, y: number, z = 0): void {
-    g.box(x, y - 0.35, z, 0.42, 0.5, 0.42, FLAME, { lit: false }).box(x, y + 0.15, z, 0.6, 0.18, 0.6, IRON, { tw: 0.2, td: 0.2 }).box(x, y - 0.45, z, 0.55, 0.1, 0.55, IRON);
+    g.blob(x, y - 0.4, z, 0.46, 0.62, 0.46, FLAME, { n: 8, rings: 4, lit: false }).cone(x, y + 0.15, z, 0.64, 0.2, 0.64, IRON, { tw: 0.16, td: 0.16, n: 8 }).cone(x, y - 0.45, z, 0.56, 0.1, 0.56, IRON, { n: 8 });
   }
 
   /** Halo de todas as luminárias, em um desenho só. */
