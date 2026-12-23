@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -348,7 +348,26 @@ const jungleLake = (x: number, z: number): number =>
 export function jungleWater(x: number, z: number): number {
   return Math.max(jungleLake(x, z), x > 110 ? 26 - Math.abs(z - 22 - 5 * Math.sin((x - 330) * 0.03)) : -Infinity);
 }
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE];
+/**
+ * Alto-mar: só a largada fica em terra, em uma ilha pequena. O resto é uma ponte contínua, com um vão estaiado por onde
+ * passam navios, e um túnel que desce ao fundo, com as paredes de vidro na parte mais funda.
+ */
+export const OCEAN: TrackDef = {
+  id: 'oceano', name: 'Travessia Oceânica', short: 'Oceano', theme: 'ocean',
+  note: 'Dia de sol em alto-mar: uma ponte sem fim, com largada em uma pequena ilha. No meio da volta, o túnel submerso com paredes de vidro, entre baleias e tubarões. Sem obstáculos.',
+  points: ripple(streets([250, 0, 150], [
+    [250, 0, -330, 90], [70, 0, -470, 80], [-420, 0, -470, 100], [-420, 0, 110, 150], [-150, 0, 440, 85], [-30, 0, 220, 70], [95, 0, 330, 60], [110, 0, 490, 65], [250, 0, 490, 65],
+  ]), [
+    [0, 7], [345, 7], [480, 9], [560, 9], [890, 30], [960, 30], [1290, 8], [1330, 4.5], [1350, 4], [1650, -18], [2060, -18], [2360, 4], [2380, 4.5], [2460, 9], [2700, 10], [2900, 7], [3100, 7],
+  ]),
+  bridge: [345, 2868], tunnel: [1350, 2360],
+};
+/** Onde a ilha da largada fica fora da água: metros para dentro da praia (negativo no mar). */
+export function oceanLand(x: number, z: number): number {
+  const v = Math.max(0, Math.abs(z - 62) - 208);
+  return 78 + 7 * Math.sin(z * 0.031) + 5 * Math.sin(z * 0.067 + 1) - Math.hypot(x - 256, v * 1.05);
+}
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN];
 
 const STEP = 2;
 
@@ -584,6 +603,13 @@ export class Terrain {
         h += (1 - h) * smooth(-52, -8, jungleLake(x, z)) * smooth(26, 44, d);
         h += (-5 - h) * smooth(-14, 8, jungleWater(x, z));
         this.h[j * this.nx + i] = h;
+        continue;
+      }
+      if (track.def.theme === 'ocean') {
+        // Ilha baixa de praia larga, com um morrinho a oeste; em volta, o fundo do mar
+        const land = oceanLand(x, z), floor = -26.5 + 2 * Math.sin(x * 0.031 + 1.7 * Math.sin(z * 0.017)) + 1.5 * Math.sin(z * 0.043);
+        h += smooth(28, 52, d) * smooth(8, 40, land) * (x < 250 ? 7 : 2) - (h + 5) * smooth(26, -10, land);
+        this.h[j * this.nx + i] = h + (floor - h) * smooth(-8, -70, land);
         continue;
       }
       if (track.def.theme === 'west') {

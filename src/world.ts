@@ -124,6 +124,8 @@ export abstract class World {
   bang = false;
   /** O mesmo para um pássaro que acabou de cantar. */
   chirp = false;
+  /** O mesmo para uma gaivota que acabou de gritar. */
+  cry = false;
   /** Mostra os balões da pista: `popped` é a hora da corrida em que cada um estourou. */
   balloons?(popped: readonly number[], race: number, time: number): void;
   /** Chiado de fundo (chuva, vento), de 0 a 1. */

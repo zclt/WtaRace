@@ -100,6 +100,12 @@ export class Sound {
     for (let i = 0; i < n; i++) this.tone(hz, 0.13, i * 0.17, 'sine', hz * up, 0.035);
   }
 
+  /** Gaivota: dois ou três gritos agudos que descem. */
+  gull(): void {
+    const hz = 1250 + Math.random() * 250, n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) this.tone(hz, 0.24, i * 0.3, 'triangle', hz * 0.62, 0.05);
+  }
+
   tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz, loud = 0.16): void {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
