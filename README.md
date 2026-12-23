@@ -52,6 +52,8 @@ No Off Road, dois trechos têm três poças cada. Nelas o carro desliza e perde 
 - `npm run build`: gera `dist/index.html`
 - `npm test` e `npm run typecheck`: conferem as regras e os tipos
 
+Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.github/workflows/pages.yml`).
+
 | Arquivo | Conteúdo |
 | --- | --- |
 | `src/track.ts` | Traçado das pistas e terreno |
