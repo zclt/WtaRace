@@ -3,7 +3,7 @@ import {
   CanvasTexture, DoubleSide, Fog, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, type Object3D,
 } from 'three';
 import { Geo, gridNormals, mix, type Tone } from './geo.ts';
-import { CURB, newSample, patchEdges, PIT, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
+import { BAY_LEN, bayAt, BAYS, CURB, newSample, patchEdges, PIT, PIT_WALL, SHOULDER, shoulderDrop, SKIRT, Terrain, Track } from './track.ts';
 
 const HORIZON = 0xcfeefa;
 const SAND = 0xf0d79a, GRASS = 0x63b04a, SEA = 0x1fa7c4;
@@ -245,8 +245,7 @@ export abstract class World {
       const curb = Math.abs(k) > 1 / 160 ? this.paint[i & 1 ? 0 : 1] : this.paint[2];
       const dash = i % 4 < 2 ? this.paint[2] : asphalt;
       const inPit = s > PIT.start - 4 && s < PIT.end + 4;
-      const box = s > PIT.box - 8 && s < PIT.box + 8;
-      const pitGate = s < PIT.start + 26 || s > PIT.end - 26;
+      const pitGate = s < PIT_WALL.from || s > PIT_WALL.to;
       const colors = [skirt, side, curb, asphalt, dash, asphalt, dash, asphalt, curb, side, skirt];
       if (this.rut !== null) {
         colors[2] = colors[8] = asphalt;
@@ -255,7 +254,7 @@ export abstract class World {
       if (inPit) {
         const right = t.pitSide > 0;
         colors[right ? 8 : 2] = pitGate ? (i & 1 ? 0xf2c230 : 0x3c3f4a) : 0xf2c230;
-        colors[right ? 9 : 1] = box ? (i & 1 ? 0x2f8f5b : 0x38a86b) : 0x3c3f4a;
+        colors[right ? 9 : 1] = 0x3c3f4a;
       }
       for (let c = 0; c < colors.length; c++) {
         if ((c === 0 || c === 10) && t.onBridge(s)) continue; // ponte não tem barranco
@@ -263,12 +262,30 @@ export abstract class World {
           light && nextLight && [light[c], light[c + 1], nextLight[c + 1], nextLight[c]]);
       }
       this.edge?.(g, i, s, ds);
+      this.pitWall(g, i, s, Math.min(s + ds, PIT_WALL.to));
       prev = next; light = nextLight;
       if ((i + 1) % block === 0 || i === segs - 1) {
         this.span(this.add(g, this.solid, 1), Math.floor(i / block) * block * ds, s + ds);
         g = new Geo(this.tone);
       }
     }
+  }
+
+  /** Um trecho da mureta entre a pista e o box, na malha do asfalto. */
+  private pitWall(g: Geo, i: number, s: number, e: number): void {
+    const { from, to, l, r } = PIT_WALL, q = this.track.pitSide, H = 0.85;
+    if (e <= from || s >= to) return;
+    const first = s <= from;
+    s = Math.max(s, from);
+    const color = i & 1 ? 0xf6f4ee : 0xe23d2e, p = (at: number, x: number, up: number) => this.point(at, x * q, up);
+    const face = (a: P, b: P, c: P, d: P, k: number, inside: P) => g.quad(a, b, c, d, k, inside);
+    const mid = (l + r) / 2, core = p((s + e) / 2, mid, H / 2);
+    face(p(s, l, -0.1), p(e, l, -0.1), p(e, l, H), p(s, l, H), color, core);
+    face(p(s, r, -0.1), p(e, r, -0.1), p(e, r, H), p(s, r, H), color, core);
+    face(p(s, l, H), p(s, r, H), p(e, r, H), p(e, l, H), mix(color, 0xffffff, 0.35), core);
+    // Pontas amarelas, para a mureta aparecer de longe
+    if (first) face(p(s, l, -0.1), p(s, r, -0.1), p(s, r, H), p(s, l, H), 0xf2c230, core);
+    if (e >= to) face(p(e, l, -0.1), p(e, r, -0.1), p(e, r, H), p(e, l, H), 0xf2c230, core);
   }
 
   protected nearest(x: number, z: number): number {
@@ -372,10 +389,21 @@ export abstract class World {
       g.quad(this.point(s, x - 1.3, 0.04), this.point(s, x + 1.3, 0.04), this.point(s + 0.3, x + 1.3, 0.04), this.point(s + 0.3, x - 1.3, 0.04),
         0xffffff, [0, -900, 0]);
     }
+    // Vagas de abastecimento: uma por carro, em verde, com a linha branca em volta
+    const q = this.track.pitSide, inner = 11.3, outer = 14.4;
+    const paint = (a: number, b: number, x: number, X: number, up: number, c: number) =>
+      g.quad(this.point(a, x * q, up), this.point(a, X * q, up), this.point(b, X * q, up), this.point(b, x * q, up), c, [0, -900, 0]);
+    for (let n = 0; n < BAYS; n++) {
+      const a = bayAt(n) - BAY_LEN / 2, b = a + BAY_LEN;
+      for (let k = 0; k < 3; k++) paint(a + k * 3, a + k * 3 + 3, inner, outer, 0.04, n & 1 ? 0x2f8f5b : 0x38a86b);
+      paint(a, a + 0.25, inner, outer, 0.06, 0xffffff);
+      if (n === BAYS - 1) paint(b - 0.25, b, inner, outer, 0.06, 0xffffff);
+      for (let k = 0; k < 3; k++) paint(a + k * 3, a + k * 3 + 3, inner - 0.2, inner, 0.06, 0xffffff);
+    }
     this.add(g, this.solid, 2);
     this.gantry(4, -9.5, 9.5, 7.5, `WTA RACE  •  ${this.track.def.name.toUpperCase()}`, '#e8412f', '#ffffff');
     const p = this.track.pitSide;
-    this.gantry(PIT.start + 8, 8.4 * p, 14.2 * p, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
+    this.gantry(PIT_WALL.from + 0.5, 8.35 * p, 14.2 * p, 5.5, '⛽ BOX', '#f2c230', '#1c1e26');
   }
 }
 

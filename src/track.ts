@@ -8,8 +8,15 @@ export const SKIRT = 22;
 /** Limite lateral do carro. */
 export const WALL = 13;
 
-/** Pit lane logo depois da linha de largada (metros a partir da linha). */
-export const PIT = { start: 60, end: 270, box: 170, lane: 11.2, inner: 8.2 };
+/** Pit lane logo depois da linha de largada (metros a partir da linha). `lane` é a faixa de passagem e `bay` a das vagas. */
+export const PIT = { start: 60, end: 270, box: 170, lane: 9.9, bay: 12.9, inner: 8.2 };
+/** Mureta entre a pista e o box, do lado do box: só se entra e sai pelas pontas. */
+export const PIT_WALL = { from: 82, to: 248, l: 8.1, r: 8.6 };
+/** Uma vaga de abastecimento por carro, em fila. */
+export const BAYS = 6;
+export const BAY_LEN = 9;
+/** Centro da vaga n, em metros a partir da largada. A última é a mais à frente. */
+export const bayAt = (n: number) => PIT.box + (n - (BAYS - 1) / 2) * BAY_LEN;
 
 /** Física de curva: empurrão lateral = PUSH * curvatura * v². STEER = velocidade lateral máxima. */
 export const PUSH = 0.22;
