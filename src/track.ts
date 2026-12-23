@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -146,6 +146,18 @@ function streets(start: XYZ, corners: [number, number, number, number][]): XYZ[]
   line(start);
   out.pop(); // a curva fecha sozinha
   return out;
+}
+
+/** Sobe e desce ao longo da volta: metros a partir da largada e a altura em cada um. */
+function ripple(points: XYZ[], hills: [number, number][]): XYZ[] {
+  let s = 0;
+  return points.map(([x, , z], i) => {
+    if (i) s += Math.hypot(x - points[i - 1][0], z - points[i - 1][2]);
+    const k = hills.findIndex(([at]) => at > s);
+    if (k < 1) return [x, hills[hills.length - 1][1], z];
+    const [[a, h], [b, H]] = [hills[k - 1], hills[k]], f = (s - a) / (b - a);
+    return [x, h + (H - h) * f * f * (3 - 2 * f), z];
+  });
 }
 
 export const COAST: TrackDef = { id: 'litoral', name: 'Costa do Coqueiral', theme: 'coast', points: COAST_POINTS };
@@ -308,7 +320,35 @@ export function islandWater(x: number, z: number): number {
   const east = 300 - 66 * smooth(290, 350, z) + 4 * Math.sin(z * 0.03), west = -196 + 8 * Math.sin(z * 0.021 + 1), north = -232 + 6 * Math.sin(x * 0.03);
   return Math.max(Math.min(east - x, x - west, z - north), z - 484 + 5 * Math.sin(x * 0.024), -500 - z + 7 * Math.sin(x * 0.02));
 }
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND];
+/**
+ * Floresta amazônica de dia, em ondas: mata fechada e túnel de árvores ao norte, terra indígena à beira do lago,
+ * ponte de madeira sobre o igarapé, garimpo e queimada ao sul, e a mata de novo.
+ */
+export const JUNGLE: TrackDef = {
+  id: 'amazonia', name: 'Coração da Amazônia', short: 'Amazônia', theme: 'jungle',
+  note: 'Mata fechada, muitas curvas, subidas e descidas. No caminho: túnel de árvores, terra indígena, garimpo e queimada. Sem obstáculos, mas a fumaça da queimada encurta a visão.',
+  points: ripple(streets([-420, 0, 310], [
+    [-420, 0, -100, 55], [-290, 0, -170, 50], [-310, 0, -400, 60], [-180, 0, -440, 55], [-130, 0, -250, 55], [20, 0, -230, 60], [60, 0, -420, 60],
+    [230, 0, -440, 60], [330, 0, -300, 60], [215, 0, -150, 55], [330, 0, -70, 50], [330, 0, 200, 55], [180, 0, 190, 50],
+    [200, 0, 360, 55], [60, 0, 440, 60], [-20, 0, 320, 55], [-150, 0, 240, 55], [-180, 0, 430, 60], [-300, 0, 380, 60], [-420, 0, 450, 50],
+  ]), [
+    [0, 9], [260, 9], [390, 18], [500, 13], [650, 24], [760, 18], [910, 28], [1050, 19], [1160, 25], [1300, 16], [1440, 25], [1580, 15], [1720, 10], [1960, 8],
+    [2020, 9], [2160, 9], [2300, 19], [2410, 14], [2560, 25], [2680, 19], [2820, 29], [2970, 19], [3070, 24], [3230, 13], [3350, 9],
+  ]),
+  bridge: [2045, 2135],
+};
+/** Trechos da Amazônia, em metros a partir da largada. */
+export const WILDS = { tunnel: [600, 850], village: [1765, 2030], mine: [2190, 2480], burn: [2600, 3000] } satisfies Record<string, [number, number]>;
+/** Cavas do garimpo: metro da pista, distância lateral e raio. */
+const DIGS: [number, number, number][] = [[2215, -42, 15], [2282, -44, 17], [2365, 43, 16], [2425, 45, 18]];
+/** O lago da Amazônia, no meio da volta, com uma enseada em frente à aldeia. Positivo dentro da água. */
+const jungleLake = (x: number, z: number): number =>
+  Math.max((1 - Math.hypot((x - 60) / 125, (z - 10) / 85)) * 85, 50 - Math.hypot(x - 150, z + 48)) + 4 * Math.sin(x * 0.05 + z * 0.03);
+/** Onde há água na Amazônia (positivo): o lago e o igarapé que sai dele e passa sob a ponte. */
+export function jungleWater(x: number, z: number): number {
+  return Math.max(jungleLake(x, z), x > 110 ? 26 - Math.abs(z - 22 - 5 * Math.sin((x - 330) * 0.03)) : -Infinity);
+}
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE];
 
 const STEP = 2;
 
@@ -453,17 +493,23 @@ export class Terrain {
   static readonly MIN_X = -602; static readonly MIN_Z = -616;
   readonly nx = 74; readonly nz = 89; // vértices
   readonly h: Float32Array;
+  /** Cavas do garimpo, com a altura da borda. */
+  readonly digs: { x: number; y: number; z: number; r: number }[] = [];
 
   constructor(track: Track) {
+    if (track.def.theme === 'jungle') for (const [s, off, r] of DIGS) {
+      const p = track.at(s, newSample()), l = Math.hypot(p.tx, p.tz);
+      this.digs.push({ x: p.x - (p.tz / l) * off, y: p.y - 1.9, z: p.z + (p.tx / l) * off, r });
+    }
     this.h = new Float32Array(this.nx * this.nz);
     const every = 5;
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
       const x = Terrain.MIN_X + i * Terrain.CELL, z = Terrain.MIN_Z + j * Terrain.CELL;
-      let sw = 0, sy = 0, best = Infinity;
+      let sw = 0, sy = 0, best = Infinity, near = 0;
       for (let t = 0; t < track.n; t += every) {
         if (track.onBridge(t * track.ds)) continue; // sob a ponte vale a altura de quem passa embaixo
         const dx = track.px[t] - x, dz = track.pz[t] - z, d2 = dx * dx + dz * dz;
-        if (d2 < best) best = d2;
+        if (d2 < best) { best = d2; near = t * track.ds; }
         const w = 1 / (d2 + 20) ** 2;
         sw += w; sy += w * track.py[t];
       }
@@ -522,6 +568,21 @@ export class Terrain {
         const dune = smooth(-190, -110, x) * smooth(300, 230, x) * smooth(-250, -330, z);
         h += west * smooth(38, 160, d) * (10 + 58 * roll * roll) + dune * smooth(26, 60, d) * (1 + 9 * smooth(-490, -400, z) * Math.abs(Math.sin(x * 0.028 + z * 0.017)));
         h += (-7 - h) * smooth(-8, 24, islandWater(x, z));
+        this.h[j * this.nx + i] = h;
+        continue;
+      }
+      if (track.def.theme === 'jungle') {
+        // Ondas de mata; quase plano na aldeia e no garimpo, com as cavas, o lago e o igarapé
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.021 + z * 0.012) + 0.2 * Math.sin(z * 0.029 - x * 0.016 + 1);
+        const { village, mine } = WILDS, open = Math.max(...[village, mine].map(([a, b]) => smooth(a - 40, a, near) * smooth(b + 40, b, near)));
+        h += smooth(24, 80, d) * 6 * roll * (1 - 0.8 * open) + smooth(70, 200, d) * 26 * roll * roll;
+        for (const o of this.digs) {
+          const far = Math.hypot(x - o.x, z - o.z);
+          h += (o.y - h) * smooth(o.r + 30, o.r + 8, far) - 5 * smooth(o.r + 7, o.r - 5, far);
+        }
+        // A margem do lago desce devagar, para a água aparecer da pista
+        h += (1 - h) * smooth(-52, -8, jungleLake(x, z)) * smooth(26, 44, d);
+        h += (-5 - h) * smooth(-14, 8, jungleWater(x, z));
         this.h[j * this.nx + i] = h;
         continue;
       }

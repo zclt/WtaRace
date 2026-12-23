@@ -10,6 +10,7 @@ import { Desert } from './desert.ts';
 import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
 import { Island } from './island.ts';
+import { Jungle } from './jungle.ts';
 import { Mine } from './mine.ts';
 import { Park } from './park.ts';
 import { Rain } from './rain.ts';
@@ -42,7 +43,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; fleet: Fleet; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island, jungle: Jungle }[def.theme](scene, track);
   return { track, scene, world, fleet: new Fleet(new Race(track).cars, def.theme, scene) };
 }
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
@@ -334,8 +335,8 @@ function follow(dt: number): void {
   track.at(p.dist + 9, b);
   const ha = Math.hypot(a.tx, a.tz), hb = Math.hypot(b.tx, b.tz), x = camX * 0.92;
   camera.position.set(a.x - (a.tz / ha) * x, a.y + 3 + shoulderDrop(x), a.z + (a.tx / ha) * x);
-  // Na serra a câmera não acompanha toda a inclinação: a ladeira aparece mais.
-  const level = track.def.theme === 'snow' ? (b.y - a.y) * 0.35 : 0;
+  // Na serra e na Amazônia a câmera não acompanha toda a inclinação: a ladeira aparece mais.
+  const level = track.def.theme === 'snow' || track.def.theme === 'jungle' ? (b.y - a.y) * 0.35 : 0;
   camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1 - level, b.z + (b.tx / hb) * x);
   if (p.hop > 0) camera.position.y += 0.16 * Math.sin((HOP - p.hop) * 26) * (p.hop / HOP);
   const fov = lens(60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0));
@@ -369,6 +370,7 @@ function frame(now: number): void {
   follow(dt);
   if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
   if (world.bang) { world.bang = false; if (mode === 'race') sound.firework(); }
+  if (world.chirp) { world.chirp = false; if (mode === 'race') sound.bird(); }
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;
   sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, world.hiss, p.slip * 0.2 * Math.min(1, p.v / 20)));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFINITY, ISLAND, islandWater, Terrain, Track, TRACKS, PIT, newSample, shoulderDrop } from '../src/track.ts';
+import { INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -73,4 +73,25 @@ test('Ilha da Magia: a ponte é reta, fica alta sobre a baía, e só ela passa s
   }
   console.log(`ponte de ${b - a} m, ${wet} m sobre a água`);
   assert.ok(wet > 330);
+});
+
+test('Coração da Amazônia: muitas curvas e ladeiras, água só sob a ponte, e os trechos na ordem', () => {
+  const t = new Track(JUNGLE), g = new Terrain(t), p = newSample();
+  let bends = 0, hills = 0, turn = 0, rise = 0, wet = 0;
+  for (let s = 0; s < t.length; s += 4) {
+    const i = t.index(s), k = Math.abs(t.k[i]) > 1 / 120 ? Math.sign(t.k[i]) : 0, up = Math.abs(t.ty[i]) > 0.05 ? Math.sign(t.ty[i]) : rise;
+    if (k && k !== turn) bends++;
+    if (up !== rise) hills++;
+    turn = k; rise = up;
+    t.at(s, p);
+    if (t.onBridge(s)) {
+      assert.ok(Math.abs(t.k[i]) < 1 / 400, `curva na ponte em s=${s}`);
+      if (g.at(p.x, p.z) < 0) wet += 4;
+    } else assert.ok(g.at(p.x, p.z) > 2 && jungleWater(p.x, p.z) < -14, `pista na água em s=${s}`);
+  }
+  console.log(`${bends} curvas, ${hills} subidas e descidas, ${wet} m sobre a água`);
+  assert.ok(bends >= 18 && hills >= 12 && wet > 30);
+  let last = PIT.end + 100;
+  for (const [a, b] of [WILDS.tunnel, WILDS.village, JUNGLE.bridge!, WILDS.mine, WILDS.burn]) { assert.ok(a > last && b > a); last = b; }
+  assert.ok(last < t.length - 100);
 });

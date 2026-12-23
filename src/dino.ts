@@ -5,7 +5,7 @@ import { type Animal, animal, flyer, type Kind, sway, swaying } from './dinosaur
 import { Geo, gridNormals, mix, type Light } from './geo.ts';
 import { PIT, Track } from './track.ts';
 import { Drift } from './weather.ts';
-import { palmTree, rng, World, type P } from './world.ts';
+import { palmTree, rng, rosette, World, type P } from './world.ts';
 
 const HORIZON = 0xb9c4ae;
 /** Fim da visão no campo aberto e no meio do bosque. */
@@ -140,21 +140,12 @@ export class Dino extends World {
       }
       this.put(s, off, make, clear);
     };
-    /** Folhas em roseta: samambaias e cicas. */
-    const rosette = (g: Geo, y: number, n: number, long: number, rise: number, wide: number, color: number) => {
-      const a0 = rnd() * 6;
-      for (let i = 0; i < n; i++) {
-        const a = a0 + (i / n) * 6.283, c = Math.cos(a), s = Math.sin(a), l = long * (0.85 + 0.3 * ((i * 0.618) % 1));
-        const at = (r: number, h: number, w: number): P => [c * r * l - s * w, y + h * rise, s * r * l + c * w];
-        const cuts: [number, number, number][] = g.far ? [[0, 0, 0.05], [0.5, 1, wide], [1, 0.2, 0]] : [[0, 0, 0.06], [0.3, 0.8, wide], [0.65, 0.95, wide * 0.8], [1, 0.1, 0]];
-        g.frond(cuts.map(([r, h, w]): [P, P] => [at(r, h, w), at(r, h, -w)]), mix(color, DEEP, 0.35), mix(color, 0xffffff, 0.08));
-      }
-    };
-    const fern = (g: Geo) => rosette(g, -0.1, g.far ? 6 : 9, 1.9 + rnd() * 1.4, 1.1 + rnd() * 0.6, 0.34, pick(FERN));
+    const leaves = (g: Geo, y: number, n: number, long: number, rise: number, wide: number, color: number) => rosette(g, rnd, y, n, long, rise, wide, color, DEEP);
+    const fern = (g: Geo) => leaves(g, -0.1, g.far ? 6 : 9, 1.9 + rnd() * 1.4, 1.1 + rnd() * 0.6, 0.34, pick(FERN));
     const cycad = (g: Geo) => {
       const h = 0.9 + rnd() * 1.3;
       g.cone(0, -0.6, 0, 1.15, h * 0.6 + 0.6, 1.15, 0x7a5c40, { tw: 1.35, td: 1.35, foot: 0x5a4430 }).cone(0, h * 0.6, 0, 1.35, h * 0.4, 1.35, 0x8a6a48, { tw: 0.8, td: 0.8 });
-      rosette(g, h - 0.1, g.far ? 7 : 12, 2.3 + rnd() * 0.7, 0.95, 0.24, mix(pick(FERN), 0x7d9a3a, 0.4));
+      leaves(g, h - 0.1, g.far ? 7 : 12, 2.3 + rnd() * 0.7, 0.95, 0.24, mix(pick(FERN), 0x7d9a3a, 0.4));
       if (!g.far) g.cone(0, h - 0.1, 0, 0.5, 0.9, 0.5, 0xd98a3c, { tw: 0.15, td: 0.15, foot: 0xa8602c });
     };
     const treeFern = (g: Geo) => palmTree(g, rnd, 0x6a4c38, [FERN[0], FERN[1]], DEEP, 0.8);

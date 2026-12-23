@@ -94,13 +94,19 @@ export class Sound {
     for (let i = 0; i < 5; i++) this.crack('highpass', 3000, 4200, 0.05, 0.035, 0.35 + i * 0.09 + Math.random() * 0.05);
   }
 
-  tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz): void {
+  /** Canto de pássaro ao longe: assobios curtos e baixos. */
+  bird(): void {
+    const hz = 1700 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 3), up = Math.random() < 0.5 ? 1.35 : 0.75;
+    for (let i = 0; i < n; i++) this.tone(hz, 0.13, i * 0.17, 'sine', hz * up, 0.035);
+  }
+
+  tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz, loud = 0.16): void {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
     o.type = type;
     o.frequency.setValueAtTime(hz, t);
     o.frequency.exponentialRampToValueAtTime(to, t + dur);
-    g.gain.setValueAtTime(0.16, t);
+    g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g).connect(this.master);
     o.start(t); o.stop(t + dur);
