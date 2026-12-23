@@ -9,6 +9,7 @@ import { City } from './city.ts';
 import { Desert } from './desert.ts';
 import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
+import { Horror } from './horror.ts';
 import { Island } from './island.ts';
 import { Jungle } from './jungle.ts';
 import { Mine } from './mine.ts';
@@ -44,7 +45,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; fleet: Fleet; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island, jungle: Jungle, ocean: Ocean }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island, jungle: Jungle, ocean: Ocean, horror: Horror }[def.theme](scene, track);
   return { track, scene, world, fleet: new Fleet(new Race(track).cars, def.theme, scene) };
 }
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
@@ -372,6 +373,8 @@ function frame(now: number): void {
   if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
   if (world.bang) { world.bang = false; if (mode === 'race') sound.firework(); }
   if (world.chirp) { world.chirp = false; if (mode === 'race') sound.bird(); }
+  if (world.howl) { world.howl = false; if (mode === 'race') sound.howl(); }
+  if (world.groan) { world.groan = false; if (mode === 'race') sound.groan(); }
   if (world.cry) { world.cry = false; if (mode === 'race') sound.gull(); }
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;

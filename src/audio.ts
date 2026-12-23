@@ -106,6 +106,33 @@ export class Sound {
     for (let i = 0; i < n; i++) this.tone(hz, 0.24, i * 0.3, 'triangle', hz * 0.62, 0.05);
   }
 
+  /** Uivo ao longe: sobe depressa, segura e desce devagar. */
+  howl(): void {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, hz = 300 + Math.random() * 60;
+    for (const [k, loud] of [[1, 0.085], [2.01, 0.022]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(hz * k, t);
+      o.frequency.exponentialRampToValueAtTime(hz * k * 1.9, t + 0.55);
+      o.frequency.linearRampToValueAtTime(hz * k * 1.75, t + 1.5);
+      o.frequency.exponentialRampToValueAtTime(hz * k * 1.05, t + 2.5);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(loud, t + 0.45);
+      g.gain.setValueAtTime(loud, t + 1.4);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2.5);
+      o.connect(g).connect(this.master);
+      o.start(t); o.stop(t + 2.6);
+    }
+  }
+
+  /** Gemido de zumbi: rouco, grave e curto. */
+  groan(): void {
+    const hz = 85 + Math.random() * 35;
+    this.tone(hz, 0.9, 0, 'sawtooth', hz * 0.72, 0.05);
+    this.tone(hz * 1.52, 0.7, 0.12, 'triangle', hz, 0.05);
+  }
+
   tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz, loud = 0.16): void {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();

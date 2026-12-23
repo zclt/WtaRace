@@ -126,6 +126,9 @@ export abstract class World {
   chirp = false;
   /** O mesmo para uma gaivota que acabou de gritar. */
   cry = false;
+  /** O mesmo para um lobisomem que acabou de uivar e para um zumbi que acabou de gemer. */
+  howl = false;
+  groan = false;
   /** Mostra os balões da pista: `popped` é a hora da corrida em que cada um estourou. */
   balloons?(popped: readonly number[], race: number, time: number): void;
   /** Chiado de fundo (chuva, vento), de 0 a 1. */

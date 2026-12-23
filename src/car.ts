@@ -8,7 +8,7 @@ import { dustTrail } from './weather.ts';
 const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
 const lamp = new MeshBasicMaterial();
 const RED = new Color(0xff2a1a), TAIL = new Color(0xa81510);
-const beam = new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: DoubleSide });
+const beam = new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true });
 let beamGeo: BufferGeometry | null = null;
 
 /** Mancha de luz dos faróis no chão, que some com a distância. */
@@ -114,7 +114,7 @@ function body(color: number, night: boolean, theme: Theme): BufferGeometry {
 }
 
 /** Pistas em que cada carro muda de cor com a luz do lugar. */
-const OWN: Theme[] = ['mine', 'forest', 'park'];
+const OWN: Theme[] = ['mine', 'forest', 'park', 'horror'];
 /** De dia, mas com trechos de sombra: muda de cor sem acender os faróis. */
 const SHADED: Theme[] = [...OWN, 'jungle', 'ocean'];
 
