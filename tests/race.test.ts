@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DESERT, FOREST, ghostAt, MINE, PARK, PIT, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, PARK, PIT, PIT_WALL, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, NITROS, Race, REFILL, RIVALS } from '../src/sim.ts';
 
 const track = new Track();
@@ -407,4 +407,73 @@ test('personalidades: o agressivo bate mais que a técnica, e o estrategista gua
   run(r, () => { r.cars.forEach((c, i) => { if (c.refuel) stop[i]++; }); if (r.cars[nando].lapsDone < 2) early = NITROS - r.cars[nando].nitros; return r.cars.every((c) => c.finish > 0); });
   assert.equal(early, 0);
   assert.ok(stop[nando] < stop[0] * 0.7, 'quem para na mesma volta e enche o tanque deveria demorar mais');
+});
+
+for (const def of TRACKS) test(def.name + ': os 6 carros abastecem ao mesmo tempo, cada um na sua vaga, e voltam à pista', () => {
+  const t = new Track(def), side = t.pitSide;
+  for (const seed of [7, 91]) {
+    const r = new Race(t, seed), was = r.cars.map(() => ({ s: 0, x: 0 })), stops = r.cars.map(() => 0), fueling = r.cars.map(() => false);
+    r.demo = true; r.update(4);
+    r.cars.forEach((c, i) => Object.assign(c, { dist: t.length - 20 - i * 9, lapsDone: 0, x: i % 2 ? 3 : -3, v: 45, gear: 4, fuel: 0.2 }));
+    let together = 0, limit = 0;
+    while (r.cars.some((c) => c.dist < t.length + PIT.end + 20) && limit++ < 60 * 60) {
+      r.update(1 / 60);
+      together = Math.max(together, r.cars.filter((c) => c.refuel).length);
+      r.cars.forEach((c, i) => {
+        const s = t.wrap(c.dist), x = c.x * side;
+        // A mureta nunca é atravessada
+        if (s > PIT_WALL.from && s < PIT_WALL.to) {
+          assert.ok(x <= PIT_WALL.l - 0.99 || x >= PIT_WALL.r + 0.99, `${c.name} dentro da mureta em s=${s}`);
+          if (was[i].s > PIT_WALL.from && was[i].s < s) assert.equal(was[i].x > 8, x > 8, `${c.name} atravessou a mureta`);
+        }
+        if (c.refuel && !fueling[i]) { stops[i]++; assert.ok(Math.abs(s - bayAt(c.bay)) < 0.2 && Math.abs(x - PIT.bay) < 0.2, `fora da vaga: ${s} ${x}`); }
+        fueling[i] = c.refuel; was[i] = { s, x };
+      });
+      if (r.cars.some((c) => c.bay >= 0)) for (const a of r.cars) for (const b of r.cars) if (a.bay >= 0 && b.bay >= 0 && a !== b) {
+        assert.ok(a.bay !== b.bay);
+        assert.ok(Math.abs(a.dist - b.dist) > 3.9 || Math.abs(a.x - b.x) > 1.6, `${a.name} por cima de ${b.name}: ${a.dist - b.dist} ${a.x - b.x}`);
+      }
+    }
+    console.log(`todos fora do box em ${(limit / 60).toFixed(1)} s, até ${together} abastecendo juntos`);
+    assert.ok(limit < 60 * 45, 'alguém ficou preso no box');
+    assert.deepEqual(stops, [1, 1, 1, 1, 1, 1]);
+    assert.equal(together, 6);
+  }
+});
+
+test('box: as vagas ficam dentro da mureta e há uma para cada carro', () => {
+  assert.equal(BAYS, RIVALS.length + 1);
+  assert.ok(PIT_WALL.from > PIT.start + 15 && PIT_WALL.to < PIT.end - 15);
+  assert.ok(bayAt(0) - BAY_LEN / 2 > PIT_WALL.from + 30 && bayAt(BAYS - 1) + BAY_LEN / 2 < PIT_WALL.to - 30);
+});
+
+for (const def of [TRACKS[0], SNOW]) test(def.name + ': a mureta segura o carro dos dois lados e quem bate na ponta segue', () => {
+  const t = new Track(def), q = t.pitSide;
+  const start = (dist: number, x: number, v: number, steer: number, fuel = 1) => {
+    const r = new Race(t), p = r.player;
+    r.cars.splice(0, RIVALS.length); r.update(4);
+    Object.assign(p, { dist, x: x * q, v, gear: 4, vx: 0, steer: 0, fuel });
+    r.controls.gas = true; r.controls.steer = steer * q;
+    return r;
+  };
+  // Da pista, virando para o box o tempo todo: encosta, perde velocidade, mas não entra nem para
+  const a = start(PIT_WALL.from + 5, 4, 50, 1);
+  while (a.player.dist < PIT_WALL.to - 3) { a.update(1 / 60); assert.ok(a.player.x * q < PIT_WALL.l); assert.ok(a.player.v > 6); }
+  assert.ok(!a.player.served);
+  // Do box, virando para a pista: só sai no fim
+  const b = start(PIT_WALL.from + 5, 11, 20, -1);
+  while (b.player.dist < PIT_WALL.to - 3) { b.update(1 / 60); assert.ok(b.player.x * q > PIT_WALL.r); assert.ok(b.player.v > 6); }
+  while (b.player.dist < PIT.end + 20 && b.time < 60) b.update(1 / 60);
+  assert.ok(b.player.x * q < 7);
+  // De frente na ponta
+  for (const x of [7.4, 8, 8.35, 8.7, 9.3]) {
+    const c = start(PIT_WALL.from - 25, x, 40, 0);
+    const from = c.time;
+    while (c.player.dist < PIT_WALL.from + 20 && c.time - from < 12) c.update(1 / 60);
+    assert.ok(c.time - from < 10, `preso na ponta, x=${x}`);
+  }
+  // Entrar depois da ponta não dá; entrar pela ponta leva até a vaga, mesmo com o acelerador apertado
+  const d = start(PIT.start, 9.9, 35, 0, 0.4);
+  while (!d.player.refuel && d.time < 30) d.update(1 / 60);
+  assert.ok(d.player.refuel && d.player.bay === BAYS - 1);
 });

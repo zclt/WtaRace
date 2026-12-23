@@ -51,8 +51,9 @@ A dificuldade geral é o `PACE`, e o jeito de cada um está em `RIVALS`, os dois
 
 ### Dicas
 
-O tanque dura cerca de 3 voltas. O BOX fica logo depois da largada, à direita (na Serra da Aurora, à esquerda): entre na faixa
-de entrada e o carro para sozinho na vaga verde.
+O tanque dura cerca de 3 voltas. O BOX fica logo depois da largada, à direita (na Serra da Aurora, à esquerda): uma
+mureta separa o box da pista, então só se entra e sai pelas pontas. Entre antes da mureta: perto das vagas verdes o carro
+encosta sozinho em uma livre, abastece e volta para a faixa de saída. Há 6 vagas, uma para cada carro.
 
 Na Serra da Aurora há neve sobre o asfalto: nela o carro derrapa, freia menos e perde velocidade. Placas
 laranja avisam antes. Das 11 manchas, 4 cobrem a pista toda; das outras 7 dá para desviar.

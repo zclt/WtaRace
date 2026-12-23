@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { CAR_HALF, PIT, PUSH, ROAD_HALF, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
+import { BAYS, bayAt, CAR_HALF, PIT, PIT_WALL, PUSH, ROAD_HALF, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -12,6 +12,10 @@ const GEAR_ACC = [11, 8.6, 6.6, 5, 3.9];
 const DRAG = 0.0006;
 const RESERVE_SPEED = 17;
 const PIT_SPEED = 22;
+/** Metros para sair da faixa de passagem e encostar na vaga, sem tocar em quem está nas vizinhas. */
+const PARK_LEN = 7;
+/** A partir daqui o carro vai sozinho até a vaga. */
+const GUIDE = bayAt(0) - 16;
 const CAR_LEN = 4.3;
 const CAR_WID = CAR_HALF * 2;
 
@@ -74,6 +78,8 @@ export interface Car {
   skid: number;
   /** Parado no box, abastecendo. */
   refuel: boolean;
+  /** Vaga reservada, do início da manobra até voltar à faixa de passagem; -1 fora dela. */
+  bay: number;
   /** Já foi atendido nesta passagem pelo pit lane. */
   served: boolean;
   finish: number;
@@ -140,7 +146,7 @@ export class Race {
       this.cars.push({
         name, color, lane, pitLap, style, isPlayer: !style,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, bay: -1, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
       });
     });
     this.player = this.cars[RIVALS.length];
@@ -183,7 +189,7 @@ export class Race {
   rpm(c: Car): number { return clamp(c.v / GEAR_TOP[c.gear - 1], 0, 1.15); }
 
   useNitro(c: Car = this.player): boolean {
-    if (this.time < 0 || c.nitros <= 0 || c.nitroT > 0 || c.refuel || c.fuel <= 0 || c.finish || this.inPit(c)) return false;
+    if (this.time < 0 || c.nitros <= 0 || c.nitroT > 0 || c.bay >= 0 || c.fuel <= 0 || c.finish || this.inPit(c)) return false;
     c.nitros--;
     c.nitroT = NITRO_TIME;
     if (c.isPlayer) this.events.push('nitro');
@@ -239,10 +245,17 @@ export class Race {
     const lap = Math.floor(c.dist / t.length) + 1;
     const wants = !c.finish && c.dist > 0 && !c.served && lap <= LAPS &&
       ((lap === c.pitLap && c.fuel < 0.8) || c.fuel < 1.04 / TANK_LAPS);
-    if (wants && s > PIT.start - 45 && s < PIT.box + 10) {
+    const inside = c.x * t.pitSide > PIT_WALL.r;
+    if (wants && s > PIT.start - 55 && s < (inside ? PIT.box : PIT_WALL.from)) {
       target = pitLane;
-      vmax = Math.min(vmax, Math.sqrt(PIT_SPEED ** 2 + 2 * 14 * Math.max(0, PIT.start + 15 - s)));
-    } else if (c.served && s < PIT.end - 40) target = pitLane;
+      vmax = Math.min(vmax, Math.sqrt(PIT_SPEED ** 2 + 2 * 14 * Math.max(0, PIT.start + 10 - s)));
+      // Ainda fora da faixa: chega devagar à ponta da mureta
+      if (c.x * t.pitSide < PIT_WALL.r + CAR_HALF) vmax = Math.min(vmax, Math.sqrt(64 + 2 * 14 * Math.max(0, PIT_WALL.from - 6 - s)));
+      vmax = Math.min(vmax, this.queue(c));
+    } else if (inside && s > PIT.start && s < PIT_WALL.to + CAR_LEN / 2) {
+      target = pitLane;
+      vmax = Math.min(vmax, this.queue(c));
+    }
 
     // Mancha que cobre só um lado: passa pelo asfalto livre. Às vezes o piloto não vê a tempo.
     const patches = t.def.patches ?? [];
@@ -341,6 +354,89 @@ export class Race {
     return this.ai;
   }
 
+  /** Distância de `c` até `o`, à frente (positiva) ou atrás, sem contar voltas. */
+  private gap(c: Car, o: Car): number {
+    const d = o.dist - c.dist;
+    return d - Math.round(d / this.track.length) * this.track.length;
+  }
+
+  /** Velocidade que ainda permite parar atrás de quem está na mesma faixa do box. */
+  private queue(c: Car): number {
+    let v = Infinity;
+    for (const o of this.cars) {
+      const gap = this.gap(c, o);
+      if (o === c || gap <= 0 || gap > 40 || Math.abs(o.x - c.x) > CAR_WID + 0.1 || !this.inPit(o)) continue;
+      v = Math.min(v, Math.sqrt(o.v ** 2 + 2 * 12 * Math.max(0, gap - CAR_LEN - 1.2)));
+    }
+    return v;
+  }
+
+  /** Manobra no box: encosta na vaga, abastece e volta para a faixa de passagem. */
+  private park(c: Car, ctl: Controls, h: number): void {
+    const t = this.track, d = bayAt(c.bay) - t.wrap(c.dist);
+    c.slip = c.skid = c.vx = c.nitroT = 0;
+    c.offroad = false;
+    if (c.refuel) {
+      c.v = 0; c.steer = 0; c.braking = true;
+      c.fuel = Math.min(1, c.fuel + 0.2 * h);
+      // Sai com o tanque cheio, ou antes se a pessoa apertar o acelerador de novo.
+      const early = c.isPlayer && !this.demo && ctl.gas && !this.gasWas && c.fuel > 0.15;
+      const enough = c.style?.thrifty && c.fuel > ((LAPS - c.dist / t.length) / TANK_LAPS) * 1.12 + 0.03;
+      if (c.fuel < 1 && !early && !enough) return;
+      c.refuel = false;
+      if (c.isPlayer) this.events.push('pitOut');
+    }
+    let vmax: number;
+    if (!c.served) vmax = Math.min(PIT_SPEED, Math.sqrt(2 * 14 * Math.max(0, d)) + 0.4);
+    else {
+      vmax = Math.min(PIT_SPEED, this.queue(c));
+      // Antes de sair da vaga, espera quem vem passando.
+      if (d > -0.5) for (const o of this.cars) {
+        const gap = this.gap(c, o);
+        if (o !== c && this.inPit(o) && Math.abs(o.x) < PIT.bay - CAR_WID && gap < CAR_LEN + 1 && gap > -CAR_LEN - 1 - o.v * 0.9 && (o.v > 1 || gap > -CAR_LEN - 1)) vmax = 0;
+      }
+    }
+    if (!c.served) vmax = Math.min(vmax, Math.max(this.queue(c), d < PARK_LEN ? 1 : 0));
+    c.braking = c.v > vmax;
+    c.v = c.v > vmax ? Math.max(vmax, c.v - 30 * h) : Math.min(vmax, c.v + 10 * h);
+    c.gear = c.v > GEAR_TOP[0] * 0.95 ? 2 : 1;
+    const step = c.served ? c.v * h : Math.min(c.v * h, Math.max(0, d));
+    c.dist += step;
+    c.fuel = Math.max(0, c.fuel - step / (t.length * TANK_LAPS));
+
+    const left = d - step, u = clamp(Math.abs(left) / PARK_LEN, 0, 1);
+    const x = (PIT.bay + (PIT.lane - PIT.bay) * u * u * (3 - 2 * u)) * t.pitSide, was = c.x;
+    c.x += clamp(x - c.x, -9 * h, 9 * h);
+    c.steer += (clamp((c.x - was) / h / 5, -1, 1) - c.steer) * Math.min(1, h * 9);
+    if (!c.served && left < 0.05) {
+      c.refuel = c.served = true;
+      c.v = 0;
+      if (c.isPlayer) this.events.push('pitIn');
+    } else if (c.served && left < -PARK_LEN) c.bay = -1;
+  }
+
+  /** Mureta do box: de frente o carro para e escorrega para o lado mais perto; de lado, raspa e perde velocidade aos poucos. */
+  private hitPitWall(c: Car, old: number, h: number): void {
+    const side = this.track.pitSide, s = this.track.wrap(old), step = c.dist - old, face = PIT_WALL.from - CAR_LEN / 2;
+    if (s + step < face || s > PIT_WALL.to + CAR_LEN / 2) return;
+    const x = c.x * side, out = x - (PIT_WALL.l - CAR_HALF), into = PIT_WALL.r + CAR_HALF - x;
+    if (out <= 0 || into <= 0) return;
+    const dir = (out <= into ? -1 : 1) * side, depth = Math.min(out, into), hard = c.v > 12;
+    if (s <= face + 0.5 && depth > 0.6) {
+      c.dist = old + Math.max(0, face - s);
+      c.v = Math.min(c.v, 4);
+      c.nitroT = 0;
+      c.x += dir * Math.min(depth, 7 * h);
+    } else {
+      const press = -c.vx * dir;
+      if (press > 1) c.v = Math.max(Math.min(c.v, 8), c.v - 12 * h);
+      c.x += dir * depth;
+      if (press <= 1) { c.vx = 0; return; }
+    }
+    c.vx = 0;
+    if (hard && c.isPlayer && c.bump <= 0) { c.bump = 0.35; this.events.push('bump'); }
+  }
+
   /** Uma vez em cada `m`, o piloto não vê a tempo o obstáculo `n`. Muda de corrida para corrida, mas não durante a passagem. */
   private miss(c: Car, n: number, lap: number, m: number): boolean {
     const v = Math.sin(this.luck * 0.137 + n * 12.9898 + lap * 78.233 + this.cars.indexOf(c) * 37.719) * 43758.5453;
@@ -380,25 +476,11 @@ export class Race {
     const pit = this.inPit(c);
     if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
 
-    if (c.refuel) {
-      c.v = 0; c.steer = 0; c.slip = 0; c.skid = 0; c.braking = true;
-      c.x += (PIT.lane * t.pitSide - c.x) * Math.min(1, h * 5);
-      c.fuel = Math.min(1, c.fuel + 0.2 * h);
-      // Sai com o tanque cheio, ou antes se a pessoa apertar o acelerador de novo.
-      const early = c.isPlayer && !this.demo && ctl.gas && !this.gasWas && c.fuel > 0.15;
-      const enough = c.style?.thrifty && c.fuel > ((LAPS - c.dist / t.length) / TANK_LAPS) * 1.12 + 0.03;
-      if (c.fuel >= 1 || early || enough) {
-        c.refuel = false;
-        if (c.isPlayer) this.events.push('pitOut');
-      }
-      return;
+    if (c.bay < 0 && pit && !c.served && !c.finish && s > GUIDE && s < PIT.box && c.fuel < 0.95) {
+      // A vaga livre mais à frente, que ainda dê para alcançar
+      for (let n = BAYS - 1; n >= 0 && c.bay < 0; n--) if (bayAt(n) - s > PARK_LEN && this.cars.every((o) => o.bay !== n)) c.bay = n;
     }
-    if (pit && !c.served && !c.finish && s > PIT.box - 4 && s < PIT.box + 6 && c.fuel < 0.95) {
-      c.refuel = c.served = true;
-      c.gear = 1; c.nitroT = 0;
-      if (c.isPlayer) this.events.push('pitIn');
-      return;
-    }
+    if (c.bay >= 0) { this.park(c, ctl, h); return; }
 
     c.nitroT = Math.max(0, c.nitroT - h);
     const nitro = c.nitroT > 0;
@@ -460,6 +542,7 @@ export class Race {
     const old = c.dist;
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
     this.hitBlocks(c, old, h);
+    this.hitPitWall(c, old, h);
     this.hitHoles(c);
     this.hitBalloons(c);
     this.hitGhosts(c);
@@ -564,6 +647,15 @@ export class Race {
       const dx = b.x - a.x;
       const oy = CAR_LEN - Math.abs(gap), ox = CAR_WID - Math.abs(dx);
       if (oy <= 0 || ox <= 0) continue;
+      // Quem está manobrando na vaga não é empurrado: o outro é que para ou se afasta.
+      if (a.bay >= 0 || b.bay >= 0) {
+        if (a.bay >= 0 && b.bay >= 0) continue;
+        const free = a.bay >= 0 ? b : a, dir = a.bay >= 0 ? 1 : -1; // sentido do carro parado para o livre
+        if (ox < oy * 0.6) free.x += ox * (dx >= 0 ? 1 : -1) * dir;
+        else if (gap * dir < 0) { free.dist -= oy; free.v = Math.min(free.v, Math.max(0, (free === a ? b : a).v - 1)); }
+        else free.dist += oy;
+        continue;
+      }
       // No box e depois da chegada, encostar só separa os carros.
       const calm = this.inPit(a) || this.inPit(b) || a.finish > 0 || b.finish > 0;
       if (ox < oy * 0.6) {
