@@ -32,6 +32,7 @@ const SPRAY: Partial<Record<Theme, { colors: number[]; always?: number }>> = {
   desert: { colors: [0xf6cf84, 0xe8b868, 0xffe2a8] },
   rain: { colors: [0xc8d4de, 0xe4ecf2, 0xaebdca], always: 0.36 },
   west: { colors: [0x9a7a5a, 0xb9c6cf, 0x7a6048] },
+  park: { colors: [0xfff6da, 0xffe29a, 0xffffff] },
 };
 const sprayGeo = new Map<Theme, BufferGeometry>();
 /** Pelotas levantadas pelas rodas de trás. */
@@ -125,7 +126,7 @@ export class CarView {
   private readonly night: boolean;
 
   constructor(color: number, theme: Theme = 'coast') {
-    const own = theme === 'mine' || theme === 'forest', night = theme === 'city' || own, dirt = SPRAY[theme];
+    const own = theme === 'mine' || theme === 'forest' || theme === 'park', night = theme === 'city' || own, dirt = SPRAY[theme];
     this.night = night;
     if (!brakeGeo) {
       const g = new Geo().place(0, 0, 0);

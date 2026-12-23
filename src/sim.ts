@@ -52,6 +52,8 @@ export interface Car {
   haunt: number;
   /** Tempo que falta do solavanco de um buraco. */
   hop: number;
+  /** Tempo até poder perder velocidade em outro balão. */
+  pop: number;
   // rivais
   skill: number;
   lane: number;
@@ -60,8 +62,10 @@ export interface Car {
 
 /** Duração do solavanco de um buraco, em segundos. */
 export const HOP = 0.6;
+/** Segundos até um balão estourado voltar, já cheio. */
+export const REFILL = 9;
 
-export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost' | 'hole';
+export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost' | 'hole' | 'pop';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -75,6 +79,8 @@ export class Race {
   /** O computador dirige o carro da pessoa (demonstração e testes). */
   demo = false;
   readonly controls: Controls = { steer: 0, gas: false, brake: false };
+  /** Instante em que cada balão da pista estourou pela última vez. */
+  readonly popped: number[];
   private gasWas = false;
   private seed = 7;
   readonly track: Track;
@@ -83,6 +89,7 @@ export class Race {
   constructor(track: Track) {
     this.track = track;
     this.pace = track.def.rivalPace ?? 1;
+    this.popped = (track.def.balloons ?? []).map(() => -Infinity);
     const grid: [string, number, number, number, number, number][] = [
       // nome, cor, ritmo, faixa, volta do pit, posição no grid
       ['Bia Maré', 0x19b5c9, 1.05, -3.2, 3, 0],
@@ -94,7 +101,7 @@ export class Race {
       this.cars.push({
         name, color, skill, lane, pitLap, isPlayer: slot === 3,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0,
       });
     }
     this.player = this.cars[3];
@@ -123,7 +130,7 @@ export class Race {
 
   /** Classificação final: corre à parte o que falta para os outros carros, sem mexer nesta corrida. */
   outcome(): Car[] {
-    const r: Race = Object.assign(Object.create(Race.prototype), this, { cars: this.cars.map((c) => ({ ...c })), events: [], demo: true });
+    const r: Race = Object.assign(Object.create(Race.prototype), this, { cars: this.cars.map((c) => ({ ...c })), popped: [...this.popped], events: [], demo: true });
     Object.assign(r, { player: r.cars[this.cars.indexOf(this.player)] });
     for (let i = 0; i < 18000 && r.cars.some((c) => !c.finish); i++) r.step(1 / 60);
     return r.ranking();
@@ -226,7 +233,10 @@ export class Race {
     }
 
     // Pedras e paredes: vai com antecedência para a passagem livre mais perto. Folga maior do lado sólido.
-    const gate = t.gates.find((g) => t.wrap(g.from - s) <= 30 + c.v * 2.4 || (s >= g.from && s <= g.to + CAR_LEN));
+    const next = t.gates.findIndex((g) => t.wrap(g.from - s) <= 30 + c.v * 2.4 || (s >= g.from && s <= g.to + CAR_LEN)), found = t.gates[next];
+    // Dos balões, às vezes o piloto só desvia tarde demais.
+    const late = found?.kind === 'balloon' && (next * 3 + lap * 2 + this.cars.indexOf(c)) % 7 === 0, gate = late ? undefined : found;
+    if (late) patchAhead = true;
     let lo = -5.4, hi = 5.4;
     if (gate) {
       const away = ([a, b]: [number, number]) => Math.max(0, a - c.x, c.x - b) - (a + b > 0 === c.lane > 0 ? 0.5 : 0);
@@ -278,6 +288,7 @@ export class Race {
     c.bump = Math.max(0, c.bump - h);
     c.haunt = Math.max(0, c.haunt - h);
     c.hop = Math.max(0, c.hop - h);
+    c.pop = Math.max(0, c.pop - h);
     const pit = this.inPit(c);
     if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
 
@@ -361,6 +372,7 @@ export class Race {
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
     this.hitBlocks(c, old, h);
     this.hitHoles(c);
+    this.hitBalloons(c);
     this.hitGhosts(c);
     const L = t.length;
     if (c.dist >= L * (c.lapsDone + 1) && !c.finish) {
@@ -411,6 +423,24 @@ export class Race {
       c.steer = clamp(c.steer + (c.x >= o.x ? 0.45 : -0.45), -1, 1);
       if (c.isPlayer) this.events.push('hole');
       return;
+    }
+  }
+
+  /** Balão: estoura na batida e tira quase um terço da velocidade. Dois juntos contam como um. */
+  private hitBalloons(c: Car): void {
+    if (c.finish) return;
+    const list = this.track.def.balloons ?? [], s = this.track.wrap(c.dist);
+    for (let n = 0; n < list.length; n++) {
+      const o = list[n];
+      if (Math.abs(s - o.s) > o.r + 1.6 || Math.abs(c.x - o.x) > o.r + 0.7 || this.time - this.popped[n] < REFILL) continue;
+      this.popped[n] = this.time;
+      if (c.isPlayer) this.events.push('pop');
+      if (c.pop > 0) continue;
+      c.pop = 1;
+      c.nitroT = 0;
+      if (c.v < 10) continue;
+      c.v *= 0.7;
+      c.steer = clamp(c.steer + (c.x >= o.x ? 0.4 : -0.4), -1, 1);
     }
   }
 

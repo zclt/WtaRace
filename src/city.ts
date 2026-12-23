@@ -92,6 +92,31 @@ function glowTexture(): CanvasTexture {
   return new CanvasTexture(c);
 }
 
+/** Letreiro: centro, direita de quem está atrás dele, tamanho e qual texto. */
+export interface Board { p: P; r: P; w: number; h: number; n: number; }
+/** Todos os letreiros com texto em uma imagem e uma malha só. */
+export function textBoards(scene: Scene, list: Board[], names: [string, string, string][]): void {
+  const [c, x] = canvas(512, 512), pos: number[] = [], uv: number[] = [], rows = names.length;
+  x.font = 'italic 900 42px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  names.forEach(([text, bg, fg], i) => {
+    x.fillStyle = bg; x.fillRect(0, i * 64, 512, 64);
+    x.fillStyle = fg; x.fillText(text, 256, i * 64 + 35, 480);
+  });
+  for (const { p, r, w, h, n } of list) {
+    // r é a direita de quem está no prédio olhando para a rua; para quem lê, é a esquerda.
+    for (const [a, b] of [[1, -1], [-1, -1], [-1, 1], [1, -1], [-1, 1], [1, 1]]) {
+      pos.push(p[0] + (r[0] * a * w) / 2, p[1] + (b * h) / 2, p[2] + (r[2] * a * w) / 2);
+      uv.push((1 - a) / 2, 1 - (n + (b < 0 ? 0.98 : 0.02)) / rows);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  const m = new Mesh(g, new MeshBasicMaterial({ map: new CanvasTexture(c), side: DoubleSide }));
+  m.renderOrder = 2;
+  scene.add(m);
+}
+
 /** Prédios com janelas: paredes com textura, uma malha por bloco. */
 class Towers {
   private pos: number[] = []; private col: number[] = []; private uv: number[] = [];
@@ -279,7 +304,7 @@ export class City extends World {
     const n = Math.ceil(t.length / size), towers = Array.from({ length: n }, () => new Towers());
     const placed: [number, number, number][] = [];
     let sign = 0;
-    const boards: { p: P; r: P; w: number; h: number; n: number }[] = [];
+    const boards: Board[] = [];
     const names: [string, string, string][] = [
       ['HOTEL LUAR', '#2a0f3a', '#ff6fb5'], ['CAFÉ 24 HORAS', '#3a1c08', '#ffd27a'], ['CINE ESTRELA', '#08253a', '#6fe6ff'],
       ['PIZZARIA DO ZECA', '#3a0c0c', '#ffb86b'], ['SABIÁ GT', '#e8412f', '#ffffff'], ['KARAOKÊ', '#1d0f3a', '#b9ff7a'],
@@ -329,7 +354,7 @@ export class City extends World {
       building(s + rnd() * 12, side * (54 + rnd() * 10), 16 + rnd() * 6, 16, 38 + rnd() * 42, 1);
     }
     this.flush();
-    this.addBoards(boards, names);
+    textBoards(this.scene, boards, names);
     const mat = new MeshBasicMaterial({ vertexColors: true, map: windowTexture() });
     for (const w of towers) {
       if (w.empty) continue;
@@ -337,28 +362,5 @@ export class City extends World {
       m.matrixAutoUpdate = false; m.renderOrder = 3;
       this.scene.add(m);
     }
-  }
-
-  /** Todos os letreiros com texto em uma imagem e uma malha só. */
-  private addBoards(list: { p: P; r: P; w: number; h: number; n: number }[], names: [string, string, string][]): void {
-    const [c, x] = canvas(512, 512), pos: number[] = [], uv: number[] = [], rows = names.length;
-    x.font = 'italic 900 42px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    names.forEach(([text, bg, fg], i) => {
-      x.fillStyle = bg; x.fillRect(0, i * 64, 512, 64);
-      x.fillStyle = fg; x.fillText(text, 256, i * 64 + 35, 480);
-    });
-    for (const { p, r, w, h, n } of list) {
-      // r é a direita de quem está no prédio olhando para a rua; para quem lê, é a esquerda.
-      for (const [a, b] of [[1, -1], [-1, -1], [-1, 1], [1, -1], [-1, 1], [1, 1]]) {
-        pos.push(p[0] + (r[0] * a * w) / 2, p[1] + (b * h) / 2, p[2] + (r[2] * a * w) / 2);
-        uv.push((1 - a) / 2, 1 - (n + (b < 0 ? 0.98 : 0.02)) / rows);
-      }
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-    g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-    const m = new Mesh(g, new MeshBasicMaterial({ map: new CanvasTexture(c), side: DoubleSide }));
-    m.renderOrder = 2;
-    this.scene.add(m);
   }
 }

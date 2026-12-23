@@ -73,6 +73,27 @@ export class Sound {
     n.start(t); n.stop(t + 2.9);
   }
 
+  /** Estalo de ruído que some rápido, com o filtro descendo de `hz` a `to`. */
+  private crack(type: BiquadFilterType, hz: number, to: number, dur: number, loud: number, delay = 0): void {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + delay, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.hush; n.loop = true;
+    f.type = type; f.frequency.setValueAtTime(hz, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(loud, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    n.connect(f).connect(g).connect(this.master);
+    n.start(t); n.stop(t + dur);
+  }
+
+  /** Balão estourando. */
+  pop(): void { this.crack('highpass', 700, 2500, 0.14, 0.9); this.tone(320, 0.16, 0, 'triangle', 70); }
+
+  /** Fogo de artifício ao longe: um baque abafado e o crepitar. */
+  firework(): void {
+    this.crack('lowpass', 320, 70, 0.7, 0.32);
+    for (let i = 0; i < 5; i++) this.crack('highpass', 3000, 4200, 0.05, 0.035, 0.35 + i * 0.09 + Math.random() * 0.05);
+  }
+
   tone(hz: number, dur: number, delay = 0, type: OscillatorType = 'square', to = hz): void {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DESERT, FOREST, ghostAt, MINE, PIT, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
-import { LAPS, Race } from '../src/sim.ts';
+import { DESERT, FOREST, ghostAt, MINE, PARK, PIT, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { LAPS, Race, REFILL } from '../src/sim.ts';
 
 const track = new Track();
 const run = (r: Race, until: () => boolean, dt = 1 / 30, max = 600) => {
@@ -252,7 +252,7 @@ test('areia e poças: tiram velocidade; a poça faz deslizar mais que a areia', 
   assert.ok(water.skid > sand.skid * 1.5);
 });
 
-for (const def of [DESERT, WEST]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
+for (const def of [DESERT, WEST, PARK]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
   const t = new Track(def);
   for (const p of def.patches!) {
     assert.ok(p.from > PIT.end + 60 && p.to < t.length - 100);
@@ -295,4 +295,63 @@ test('floresta: fantasmas no meio da volta, longe do túnel, e os rivais desviam
   run(r, () => { r.cars.forEach((c, i) => { if (c.haunt > was[i]) hits++; was[i] = c.haunt; }); return r.cars.every((c) => c.finish > 0); });
   console.log(`${hits} batidas em ${4 * 4 * FOREST.ghosts!.length} passagens`);
   assert.ok(hits > 0 && hits < 30);
+});
+
+const park = new Track(PARK);
+
+test('parque: balões nas retas, longe da largada, do box e da pipoca, com passagem larga', () => {
+  const rows = park.gates.filter((g) => g.kind === 'balloon');
+  assert.equal(new Set(PARK.balloons!.map((o) => o.s)).size, rows.length);
+  assert.ok(rows.length >= 8);
+  let last = -Infinity;
+  for (const g of rows) {
+    assert.ok(g.from > PIT.end + 60 && g.to < park.length - 100);
+    assert.ok(g.from - last > 90, `fileiras muito próximas em s=${g.from}`);
+    last = g.to;
+    assert.ok(g.lanes.length > 0 && g.lanes.every(([a, b]) => b - a > 4), `passagem estreita em s=${g.from}`);
+    for (let s = g.from - 20; s < g.to + 5; s += 5) assert.ok(Math.abs(park.k[park.index(s)]) < 1 / 110, `balão em curva, s=${s}`);
+    for (const p of PARK.patches!) assert.ok(p.to < g.from - 45 || p.from > g.to + 45, `pipoca perto demais do balão em s=${g.from}`);
+  }
+});
+
+test('balão: estoura uma vez, tira velocidade sem parar o carro, e volta depois', () => {
+  const start = () => { const r = new Race(park); r.cars.splice(0, 3); r.update(4); r.events.length = 0; r.controls.gas = true; return r; };
+  const pass = (r: Race, s: number, x: number) => {
+    Object.assign(r.player, { dist: s - 12, x, v: 50, gear: 4, vx: 0, steer: 0, pop: 0 });
+    r.events.length = 0;
+    for (let i = 0; i < 30; i++) { r.player.x = x; r.update(1 / 60); }
+    return { v: r.player.v, n: r.events.filter((e) => e === 'pop').length };
+  };
+  for (const g of park.gates) for (const [a, b] of g.lanes) assert.equal(pass(start(), g.from + 1, (a + b) / 2).n, 0, `a passagem deveria estar livre em s=${g.from}`);
+  for (const o of PARK.balloons!) {
+    const r = start(), hit = pass(r, o.s, o.x), again = pass(r, o.s, o.x);
+    assert.equal(hit.n, 1); assert.equal(again.n, 0);
+    assert.ok(hit.v > 30 && hit.v < again.v * 0.85);
+    r.player.dist = o.s + 60; r.player.v = 0; r.controls.gas = false;
+    r.update(REFILL);
+    r.controls.gas = true;
+    assert.equal(pass(r, o.s, o.x).n, 1, 'deveria ter enchido de novo');
+  }
+  // Dois balões ao mesmo tempo contam como uma batida só
+  const two = start(), v = pass(two, 495, -2.9);
+  assert.equal(v.n, 2); assert.ok(v.v > 30);
+});
+
+test('pipoca: derrapa e tira velocidade', () => {
+  const full = PARK.patches!.find((p) => p.x === 0)!.from, on = crossing(PARK, full, 0, 0.9), dry = crossing({ ...PARK, patches: [] }, full, 0, 0.9);
+  console.log(`pipoca ${(dry.v * 3.6).toFixed(0)} → ${(on.v * 3.6).toFixed(0)} km/h`);
+  assert.ok(on.v < dry.v - 4 && on.skid > 0.05 && dry.skid === 0);
+});
+
+test('parque: os rivais desviam da maioria dos balões, e o resultado antecipado não mexe nos da corrida', () => {
+  const r = new Race(park), was = r.cars.map(() => 0);
+  r.demo = true;
+  let hits = 0;
+  run(r, () => { r.cars.forEach((c, i) => { if (c.pop > was[i]) hits++; was[i] = c.pop; }); return r.cars.some((c) => c.finish > 0); });
+  const before = JSON.stringify(r.popped);
+  r.outcome();
+  assert.equal(JSON.stringify(r.popped), before);
+  const total = 4 * LAPS * park.gates.length;
+  console.log(`${hits} batidas em ${total} passagens`);
+  assert.ok(hits > 0 && hits < total * 0.25);
 });

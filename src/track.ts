@@ -22,7 +22,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -42,6 +42,8 @@ export interface TrackDef {
   blocks?: Block[];
   /** Buracos no asfalto: dá para desviar; quem cai em um perde velocidade. */
   holes?: Hole[];
+  /** Balões gigantes sobre a pista, em fileiras: estouram na batida e tiram velocidade. */
+  balloons?: Balloon[];
   /** Trechos sem luminárias, em metros a partir da largada. */
   dark?: [number, number][];
   /** Ritmo dos rivais nesta pista em relação às outras (1 = igual). */
@@ -59,8 +61,11 @@ export interface Block { from: number; to: number; l: number; r: number; kind: '
 export const EDGE = 15;
 /** Buraco: metro da pista, centro lateral e raio. */
 export interface Hole { s: number; x: number; r: number; }
+/** Balão: metro da pista, centro lateral e raio. Os da mesma fileira têm o mesmo `s`. */
+export interface Balloon { s: number; x: number; r: number; }
+const row = (s: number, ...xs: number[]): Balloon[] => xs.map((x) => ({ s, x, r: 1.25 }));
 /** Passagens livres ao lado de um obstáculo: até onde vai o centro do carro. */
-export interface Gate { from: number; to: number; kind: Block['kind']; lanes: [number, number][]; }
+export interface Gate { from: number; to: number; kind: Block['kind'] | 'balloon'; lanes: [number, number][]; }
 /** Metade da largura de um carro. */
 export const CAR_HALF = 1;
 /** Quanto as pedras passam do centro da pista para o lado fechado. */
@@ -76,6 +81,7 @@ export const SURFACES = {
   snow: { grip: 0.6, jolt: 3, sway: 4, drag: [2, 0.13] },
   sand: { grip: 0.86, jolt: 0.6, sway: 1.2, drag: [4, 0.24] },
   water: { grip: 0.5, jolt: 3.4, sway: 5, drag: [3, 0.18] },
+  popcorn: { grip: 0.5, jolt: 3.2, sway: 5.5, drag: [2, 0.12] },
 } satisfies Record<string, Feel>;
 export type Surface = keyof typeof SURFACES;
 
@@ -257,7 +263,25 @@ export const RUINS: TrackDef = {
     { s: 2965, x: -3.4, r: 1.6 }, { s: 2990, x: 2.8, r: 1.7 }, { s: 3012, x: -0.6, r: 1.4 },
   ],
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS];
+/** Parque à noite: a reta da largada aponta para a roda-gigante; balões nas retas, pipoca nas curvas e entre elas. */
+export const PARK: TrackDef = {
+  id: 'parque', name: 'Parque das Luzes', short: 'Parque', theme: 'park', surface: 'popcorn',
+  note: 'Parque de diversões à noite, com fogos no céu. Desvie dos balões: eles estouram e tiram velocidade. Na pipoca, o carro derrapa.',
+  points: streets([-90, 8, -430], [
+    [300, 8, -430, 90], [300, 10, -190, 75], [120, 12, -130, 70], [120, 14, 50, 65], [300, 13, 100, 75], [290, 11, 400, 95],
+    [20, 10, 410, 85], [-20, 12, 240, 75], [-240, 13, 300, 80], [-440, 11, 230, 90], [-430, 12, 20, 80], [-250, 13, -60, 75],
+    [-270, 10, -230, 65], [-440, 8, -280, 60], [-440, 8, -430, 60],
+  ]),
+  patches: [
+    { from: 640, to: 690, x: 4, w: 4.2 }, { from: 1080, to: 1125, x: -4, w: 4.2 }, { from: 1455, to: 1510, x: 0, w: 11 }, { from: 1600, to: 1650, x: 4, w: 4.2 },
+    { from: 2165, to: 2215, x: -4, w: 4.2 }, { from: 2425, to: 2475, x: 4, w: 4.2 }, { from: 2765, to: 2815, x: 0, w: 11 }, { from: 2950, to: 3000, x: -4, w: 4.2 },
+  ],
+  balloons: [
+    ...row(495, -4.6, -1.2), ...row(850, 4.6, 1.2), ...row(1015, 0), ...row(1185, -5, 5), ...row(1285, 4.6, 1.2), ...row(1870, -4.6, -1.2),
+    ...row(2055, 0), ...row(2290, 4.6, 1.2), ...row(2640, -5, 5), ...row(3110, -4.6, -1.2), ...row(3210, 4.6, 1.2),
+  ],
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK];
 
 const STEP = 2;
 
@@ -295,6 +319,14 @@ export class Track {
       if (!g || g.from !== b.from) this.gates.push((g = { from: b.from, to: b.to, kind: b.kind, lanes: [[-ROAD_HALF, ROAD_HALF]] }));
       g.lanes = g.lanes.flatMap(([lo, hi]): [number, number][] => [[lo, Math.min(hi, b.l - CAR_HALF)], [Math.max(lo, b.r + CAR_HALF), hi]]).filter(([lo, hi]) => hi - lo > 0.5);
     }
+    // Balões não são sólidos, mas quem dirige procura a passagem do mesmo jeito.
+    for (const o of def.balloons ?? []) {
+      let g = this.gates.find((q) => q.kind === 'balloon' && q.from === o.s - 1);
+      if (!g) this.gates.push((g = { from: o.s - 1, to: o.s + 1, kind: 'balloon', lanes: [[-ROAD_HALF, ROAD_HALF]] }));
+      const w = o.r + CAR_HALF;
+      g.lanes = g.lanes.flatMap(([lo, hi]): [number, number][] => [[lo, Math.min(hi, o.x - w)], [Math.max(lo, o.x + w), hi]]).filter(([lo, hi]) => hi - lo > 2);
+    }
+    this.gates.sort((a, b) => a.from - b.from);
     const curve = new CatmullRomCurve3(def.points.map((p) => new Vector3(...p)), true, 'centripetal');
     curve.arcLengthDivisions = 3000;
     this.length = curve.getLength();
@@ -449,6 +481,12 @@ export class Terrain {
         // Chão plano para os prédios, com montes de entulho; morros baixos só ao longe
         const heap = Math.sin(x * 0.043 + 1.5 * Math.sin(z * 0.03)) * Math.sin(z * 0.051 - x * 0.012), roll = 0.5 + 0.5 * Math.sin(x * 0.014 + z * 0.011);
         this.h[j * this.nx + i] = h + smooth(30, 70, d) * 3 * heap * heap + smooth(90, 210, d) * 20 * roll;
+        continue;
+      }
+      if (track.def.theme === 'park') {
+        // Gramado quase plano para os brinquedos; morros só ao longe
+        const roll = 0.5 + 0.5 * Math.sin(x * 0.015 - z * 0.012);
+        this.h[j * this.nx + i] = h + smooth(30, 90, d) * 1.6 * roll + smooth(120, 230, d) * 16 * roll;
         continue;
       }
       if (track.def.theme === 'west') {

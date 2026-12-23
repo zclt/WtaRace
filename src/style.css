@@ -39,6 +39,7 @@ body { --ink: #060912; --soft: #b4c0d6; --line: #ffffff2e; --accent: #35e4d4; }
 [data-theme="west"] { --accent: #ff8a57; }
 [data-theme="dino"] { --accent: #c3e05a; }
 [data-theme="ruins"] { --accent: #ff7a45; }
+[data-theme="park"] { --accent: #ff6fc4; }
 
 /* Telas: sem desfoque nem sombra, que pesam demais no vídeo integrado */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: safe center; align-items: flex-start; gap: 1.3rem; padding: 5vh 3rem 5vh 4vw; width: min(44rem, 100%); background: #060912eb; border-right: 2px solid var(--accent); overflow: auto; scrollbar-color: #ffffff59 transparent; color: #eef4ff; font: 400 1rem/1.45 Bahnschrift, "Segoe UI", sans-serif; }
@@ -91,7 +92,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #trackInfo dl { display: grid; grid-template-columns: auto auto; gap: .8rem 1.8rem; }
 #trackInfo dt { color: var(--soft); font-size: .95rem; }
 #trackInfo dd { font-size: 1.5rem; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
-#tracks { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .6rem; }
+#tracks { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: .5rem; }
 #tracks button { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .4rem; min-height: 8.6rem; padding: .7rem .65rem; background: #111726; border-top: 3px solid #4a5468; text-align: left; font-size: 1rem; line-height: 1.15; }
 #tracks button:hover { background: #222a3d; border-color: var(--accent); }
 #tracks small { position: absolute; top: .6rem; left: .8rem; font-size: 1rem; color: var(--soft); }
@@ -114,7 +115,7 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; margin-ri
   #trackInfo svg { width: 8.5rem; height: 8.5rem; }
   #tracks button { min-height: 7.2rem; }
 }
-@media (max-width: 1200px) { #tracks { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 1400px) { #tracks { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 1000px) {
   #tracks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .switch:last-child { margin-left: 0; }
