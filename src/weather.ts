@@ -14,6 +14,7 @@ export interface DriftLook {
 /** Uma caixa de grãos que se repete em volta da câmera. */
 export class Drift {
   private readonly mat: ShaderMaterial;
+  readonly grains: Points;
 
   constructor(scene: Scene, look: DriftLook) {
     const pos = new Float32Array(look.n * 3), rnd = rng(4);
@@ -36,7 +37,7 @@ export class Drift {
         }`,
       fragmentShader: 'uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.); }',
     });
-    const m = new Points(g, this.mat);
+    const m = (this.grains = new Points(g, this.mat));
     m.frustumCulled = false;
     m.renderOrder = 13;
     m.onBeforeRender = (r) => { this.mat.uniforms.uH.value = r.domElement.height; };

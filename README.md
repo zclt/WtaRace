@@ -1,12 +1,13 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em doze pistas: Costa do Coqueiral
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em treze pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
 Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
 Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
 no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu), Terra Devastada
 (cidade em ruínas ao pôr do sol, com obstáculos na pista), Parque das Luzes (parque de diversões à noite, com fogos de
-artifício) e Ilha da Magia (Florianópolis no fim da tarde: Beira-Mar Norte, ponte Hercílio Luz e SC-403). Há dois modos, escolhidos no menu:
+artifício), Ilha da Magia (Florianópolis no fim da tarde: Beira-Mar Norte, ponte Hercílio Luz e SC-403) e Coração da
+Amazônia (floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4, 3, 2 e 1 ponto. A classificação aparece
@@ -86,6 +87,10 @@ meia pista e 2 cobrem a pista toda. Os palhaços ficam fora da pista, acenando.
 A Ilha da Magia é inspirada em Florianópolis e não tem obstáculos. As distâncias foram encurtadas para caber em uma
 volta; a pista ao lado, com carros no sentido contrário, é só paisagem.
 
+O Coração da Amazônia tem 20 curvas e muitas subidas e descidas, sem obstáculos. A volta passa pela mata fechada, por um
+túnel de árvores, por uma aldeia à beira do lago, por uma ponte de madeira, pelo garimpo e pela queimada, onde a fumaça
+encurta a visão. A aldeia não representa um povo específico.
+
 ## Desenvolver
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
@@ -109,6 +114,7 @@ Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.githu
 | `src/ruins.ts`, `src/fire.ts` | Cenário da cidade em ruínas, com os obstáculos, e fogo com fumaça |
 | `src/park.ts`, `src/rides.ts` | Cenário do parque (com os balões e a pipoca) e o que se mexe nele: brinquedos, lâmpadas, fogos e confete |
 | `src/island.ts` | Cenário de Florianópolis: avenida, ponte, rodovia, dunas e baía |
+| `src/jungle.ts` | Cenário da Amazônia: mata, túnel, aldeia, lago, ponte, garimpo, queimada e bichos |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/smooth.ts` | Suavização dos contornos |

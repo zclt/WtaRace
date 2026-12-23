@@ -38,6 +38,17 @@ export function palmTree(g: Geo, rnd: () => number, trunk: number, greens: [numb
   if (!g.far) g.blob(lx, h - 0.5, lz, 0.75, 0.6, 0.75, mix(trunk, 0x3a2410, 0.4), { n: 6, rings: 3 });
 }
 
+/** Folhas em roseta, em volta de um ponto: samambaias, cicas, bananeiras. */
+export function rosette(g: Geo, rnd: () => number, y: number, n: number, long: number, rise: number, wide: number, color: number, dark: number): void {
+  const a0 = rnd() * 6;
+  for (let i = 0; i < n; i++) {
+    const a = a0 + (i / n) * 6.283, c = Math.cos(a), s = Math.sin(a), l = long * (0.85 + 0.3 * ((i * 0.618) % 1));
+    const at = (r: number, h: number, w: number): P => [c * r * l - s * w, y + h * rise, s * r * l + c * w];
+    const cuts: [number, number, number][] = g.far ? [[0, 0, 0.05], [0.5, 1, wide], [1, 0.2, 0]] : [[0, 0, 0.06], [0.3, 0.8, wide], [0.65, 0.95, wide * 0.8], [1, 0.1, 0]];
+    g.frond(cuts.map(([r, h, w]): [P, P] => [at(r, h, w), at(r, h, -w)]), mix(color, dark, 0.35), mix(color, 0xffffff, 0.08));
+  }
+}
+
 /** Árvore de copa redonda, em duas ou três bolas. */
 export function leafyTree(g: Geo, h: number, w: number, green: number, bark: number, base = 0): void {
   g.cone(0, -base, 0, 0.7, h * 0.5 + base, 0.7, bark, { tw: 0.42, td: 0.42, n: g.far ? 4 : 6 });
@@ -111,6 +122,8 @@ export abstract class World {
   thunder = false;
   /** O mesmo para um fogo de artifício que acabou de abrir. */
   bang = false;
+  /** O mesmo para um pássaro que acabou de cantar. */
+  chirp = false;
   /** Mostra os balões da pista: `popped` é a hora da corrida em que cada um estourou. */
   balloons?(popped: readonly number[], race: number, time: number): void;
   /** Chiado de fundo (chuva, vento), de 0 a 1. */
