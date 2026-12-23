@@ -22,7 +22,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -38,6 +38,10 @@ export interface TrackDef {
   bridge?: [number, number];
   /** Desmoronamentos: pedras sólidas que fecham meia pista. */
   rocks?: RockFall[];
+  /** Obstáculos sólidos: pedras e paredes que deixam uma ou duas passagens. */
+  blocks?: Block[];
+  /** Buracos no asfalto: dá para desviar; quem cai em um perde velocidade. */
+  holes?: Hole[];
   /** Trechos sem luminárias, em metros a partir da largada. */
   dark?: [number, number][];
   /** Ritmo dos rivais nesta pista em relação às outras (1 = igual). */
@@ -50,6 +54,15 @@ export interface TrackDef {
 export interface Patch { from: number; to: number; x: number; w: number; }
 /** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
 export interface RockFall { from: number; to: number; side: 1 | -1; }
+/** Obstáculo sólido, do lado l até o lado r da pista. ±EDGE quer dizer até a ruína ao lado, sem passagem. */
+export interface Block { from: number; to: number; l: number; r: number; kind: 'rubble' | 'wall'; }
+export const EDGE = 15;
+/** Buraco: metro da pista, centro lateral e raio. */
+export interface Hole { s: number; x: number; r: number; }
+/** Passagens livres ao lado de um obstáculo: até onde vai o centro do carro. */
+export interface Gate { from: number; to: number; kind: Block['kind']; lanes: [number, number][]; }
+/** Metade da largura de um carro. */
+export const CAR_HALF = 1;
 /** Quanto as pedras passam do centro da pista para o lado fechado. */
 export const ROCK_EDGE = 0.3;
 /** Como cada piso muda o carro. */
@@ -219,7 +232,32 @@ export const DINO: TrackDef = {
     [-60, 10, -440, 90], [-110, 14, -200, 75], [-300, 17, -230, 80], [-470, 11.5, 30, 100], [-220, 10.5, 120, 70], [-420, 8, 300, 65], [-400, 8, 450, 60],
   ]),
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO];
+/** Avenida arrasada ao pôr do sol: a reta da largada aponta para o sol; pedras, paredes e buracos ficam só nas retas. */
+export const RUINS: TrackDef = {
+  id: 'devastada', name: 'Terra Devastada', short: 'Ruínas', theme: 'ruins',
+  note: 'Cidade destruída ao pôr do sol. Pedras e paredes caídas fecham parte da pista: as placas mostram por onde passar. Desvie também dos buracos.',
+  points: streets([200, 10, 440], [
+    [-420, 12, 440, 85], [-420, 16, 150, 70], [-220, 18, 70, 65], [-220, 20, -130, 65], [-420, 21, -210, 65], [-400, 19, -430, 80],
+    [60, 14, -440, 90], [110, 13, -210, 70], [330, 13, -170, 80], [270, 10, 130, 130], [350, 9, 440, 80],
+  ]),
+  blocks: [
+    { from: 345, to: 353, l: -EDGE, r: -0.3, kind: 'rubble' }, { from: 470, to: 471.6, l: 0.3, r: EDGE, kind: 'wall' },
+    { from: 970, to: 971.6, l: -2.2, r: 2.2, kind: 'wall' }, { from: 1160, to: 1168, l: 0.3, r: EDGE, kind: 'rubble' },
+    // Portão: parede dos dois lados, passagem no meio
+    { from: 1800, to: 1801.6, l: -EDGE, r: -3.4, kind: 'wall' }, { from: 1800, to: 1801.6, l: 3.4, r: EDGE, kind: 'wall' },
+    { from: 1915, to: 1923, l: -EDGE, r: -0.3, kind: 'rubble' }, { from: 2225, to: 2226.6, l: 0.3, r: EDGE, kind: 'wall' },
+    { from: 2635, to: 2643, l: -EDGE, r: -0.3, kind: 'rubble' }, { from: 2750, to: 2751.6, l: 0.3, r: EDGE, kind: 'wall' },
+    { from: 2895, to: 2903, l: -2, r: 2, kind: 'rubble' },
+  ],
+  holes: [
+    { s: 715, x: -3.4, r: 1.5 }, { s: 742, x: 2.6, r: 1.7 }, { s: 772, x: -1.2, r: 1.4 },
+    { s: 1335, x: 3.2, r: 1.6 }, { s: 1362, x: -2.4, r: 1.7 }, { s: 1392, x: 1.4, r: 1.4 },
+    { s: 1565, x: 0, r: 1.8 },
+    { s: 1985, x: 3.6, r: 1.5 }, { s: 2006, x: -0.8, r: 1.7 }, { s: 2410, x: 1.8, r: 1.7 }, { s: 2432, x: -3, r: 1.5 },
+    { s: 2965, x: -3.4, r: 1.6 }, { s: 2990, x: 2.8, r: 1.7 }, { s: 3012, x: -0.6, r: 1.4 },
+  ],
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS];
 
 const STEP = 2;
 
@@ -239,11 +277,24 @@ export class Track {
   readonly def: TrackDef;
   readonly pitSide: 1 | -1;
   readonly feel: Feel;
+  /** Tudo o que é sólido na pista, e as passagens livres de cada ponto. Em ordem de distância. */
+  readonly blocks: Block[];
+  readonly gates: Gate[];
 
   constructor(def: TrackDef = COAST) {
     this.def = def;
     this.pitSide = def.pitSide ?? 1;
     this.feel = SURFACES[def.surface ?? 'snow'];
+    this.blocks = [
+      ...(def.rocks ?? []).map(({ from, to, side }): Block => ({ from, to, kind: 'rubble', l: side > 0 ? ROCK_EDGE : -EDGE, r: side > 0 ? EDGE : -ROCK_EDGE })),
+      ...(def.blocks ?? []),
+    ].sort((a, b) => a.from - b.from);
+    this.gates = [];
+    for (const b of this.blocks) {
+      let g = this.gates[this.gates.length - 1];
+      if (!g || g.from !== b.from) this.gates.push((g = { from: b.from, to: b.to, kind: b.kind, lanes: [[-ROAD_HALF, ROAD_HALF]] }));
+      g.lanes = g.lanes.flatMap(([lo, hi]): [number, number][] => [[lo, Math.min(hi, b.l - CAR_HALF)], [Math.max(lo, b.r + CAR_HALF), hi]]).filter(([lo, hi]) => hi - lo > 0.5);
+    }
     const curve = new CatmullRomCurve3(def.points.map((p) => new Vector3(...p)), true, 'centripetal');
     curve.arcLengthDivisions = 3000;
     this.length = curve.getLength();
@@ -392,6 +443,12 @@ export class Terrain {
         // Planície perto da pista, onde ficam os bichos; morros arredondados só ao longe
         const roll = 0.5 + 0.3 * Math.sin(x * 0.016 - z * 0.009) + 0.2 * Math.sin(z * 0.024 + x * 0.013 + 2);
         this.h[j * this.nx + i] = h + smooth(28, 80, d) * 2.5 * roll + smooth(70, 200, d) * 42 * roll * roll;
+        continue;
+      }
+      if (track.def.theme === 'ruins') {
+        // Chão plano para os prédios, com montes de entulho; morros baixos só ao longe
+        const heap = Math.sin(x * 0.043 + 1.5 * Math.sin(z * 0.03)) * Math.sin(z * 0.051 - x * 0.012), roll = 0.5 + 0.5 * Math.sin(x * 0.014 + z * 0.011);
+        this.h[j * this.nx + i] = h + smooth(30, 70, d) * 3 * heap * heap + smooth(90, 210, d) * 20 * roll;
         continue;
       }
       if (track.def.theme === 'west') {

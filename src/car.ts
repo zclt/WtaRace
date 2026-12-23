@@ -1,7 +1,7 @@
 // Carro esportivo inventado (Sabiá GT). Uma malha por carro, mais freio e chama do nitro.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Points, type ShaderMaterial } from 'three';
 import { Geo, gridNormals, mix } from './geo.ts';
-import type { Car } from './sim.ts';
+import { HOP, type Car } from './sim.ts';
 import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
 import { dustTrail } from './weather.ts';
 
@@ -46,8 +46,8 @@ function spray(colors: number[]): BufferGeometry {
 }
 let flameGeo: BufferGeometry | null = null;
 
-const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88] };
-const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36 };
+const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8] };
+const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d };
 
 type P = [number, number, number];
 /** Cortes da carroceria, da frente para trás: z, meia largura e altura da soleira, da cintura, do ombro, da borda de cima e altura no meio. */
@@ -167,6 +167,8 @@ export class CarView {
     r.position.set(p.x - (p.tz / h) * car.x, p.y + shoulderDrop(car.x) + Math.max(0, shake), p.z + (p.tx / h) * car.x);
     this.yaw += (car.steer * 0.17 * Math.min(1, car.v / 15) - this.yaw) * 0.25;
     r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw - car.skid, car.steer * 0.035 + shake * 0.4);
+    // Buraco: a frente afunda, depois o carro pula
+    if (car.hop > 0) { const u = 1 - car.hop / HOP, k = Math.min(1, car.v / 25) * (1 - u); r.position.y += Math.max(-0.1, 0.42 * Math.sin(u * 7 - 0.7)) * k; r.rotation.x += 0.13 * Math.sin(u * 9 + 3.4) * k; }
     // À noite as lanternas ficam sempre acesas e brilham mais na freada.
     this.brake.visible = car.braking || this.night;
     this.brake.material = car.braking ? red : tail;

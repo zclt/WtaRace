@@ -85,6 +85,8 @@ export abstract class World {
   /** Cores da faixa de fora e do acostamento. */
   protected abstract sides(idx: number, band: number): [number, number];
   protected readonly asphalt: [number, number] = [0x4d515e, 0x565a68];
+  /** Tinta da pista: as duas cores da zebra e o branco das faixas. */
+  protected readonly paint: [number, number, number] = [0xe23d2e, 0xffffff, 0xf4f4f0];
   /** Luz em um ponto da pista; sem ela, vale o tom geral. */
   protected light?(s: number, off: number): P;
   protected drop(off: number): number { return shoulderDrop(off); }
@@ -236,8 +238,8 @@ export abstract class World {
       const idx = t.index(s), k = t.k[idx], band = (i >> 1) & 1;
       const asphalt = this.asphalt[band];
       const [skirt, side] = this.sides(idx, band);
-      const curb = Math.abs(k) > 1 / 160 ? (i & 1 ? 0xe23d2e : 0xffffff) : 0xf4f4f0;
-      const dash = i % 4 < 2 ? 0xf4f4f0 : asphalt;
+      const curb = Math.abs(k) > 1 / 160 ? this.paint[i & 1 ? 0 : 1] : this.paint[2];
+      const dash = i % 4 < 2 ? this.paint[2] : asphalt;
       const inPit = s > PIT.start - 4 && s < PIT.end + 4;
       const box = s > PIT.box - 8 && s < PIT.box + 8;
       const pitGate = s < PIT.start + 26 || s > PIT.end - 26;

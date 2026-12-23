@@ -80,7 +80,7 @@ export class Hud {
     this.style('fuel', 'background', p.fuel < 0.25 ? '#ff4a36' : p.fuel < 0.5 ? '#f2c230' : '#46d07f');
     this.set('nitro', '▰'.repeat(p.nitros) + '▱'.repeat(NITROS - p.nitros));
 
-    const rock = this.track.def.rocks?.find((r) => { const d = r.to - this.track.wrap(p.dist); return d > 0 && d < 230; });
+    const s = this.track.wrap(p.dist), gate = this.track.gates.find((g) => g.to > s && g.to - s < 230);
     let hint = '';
     if (race.time > 0 && !p.finish) {
       if (p.refuel) hint = `Abastecendo ${Math.round(p.fuel * 100)}%  •  solte e aperte ${touching() ? 'Acelerar' : '↑'} para sair antes`;
@@ -90,7 +90,11 @@ export class Hud {
       else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma' }[this.track.def.surface ?? 'snow'];
       else if (p.haunt > 0) hint = 'Um fantasma atravessou o carro!';
       else if (p.lapsDone === 0 && this.track.def.ghosts && this.track.wrap(this.track.def.ghosts[0].s - this.track.wrap(p.dist)) < 220) hint = 'Fantasmas na pista! Desvie deles';
-      else if (p.lapsDone === 0 && rock) hint = `Pedras na pista! Passe pela ${rock.side > 0 ? 'esquerda' : 'direita'}`;
+      else if (p.hop > 0) hint = 'Buraco! O carro perdeu velocidade';
+      else if (p.lapsDone === 0 && gate) {
+        const [a, b] = gate.lanes[0], way = gate.lanes.length > 1 ? 'por um dos lados' : a + b < -1 ? 'pela esquerda' : a + b > 1 ? 'pela direita' : 'pelo meio';
+        hint = `${gate.kind === 'wall' ? 'Parede' : 'Pedras'} na pista! Passe ${way}`;
+      } else if (p.lapsDone === 0 && this.track.def.holes?.some((o) => o.s > s && o.s - s < 140)) hint = 'Buracos na pista! Desvie deles';
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = `Suba a marcha (${touching() ? '+' : 'E'})`;
     }
     this.set('hint', hint);
