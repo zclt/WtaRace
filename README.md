@@ -1,11 +1,12 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em dez pistas: Costa do Coqueiral
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em onze pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
 Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
 Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
-no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu) e Terra Devastada
-(cidade em ruínas ao pôr do sol, com obstáculos na pista). Há dois modos, escolhidos no menu:
+no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu), Terra Devastada
+(cidade em ruínas ao pôr do sol, com obstáculos na pista) e Parque das Luzes (parque de diversões à noite, com fogos de
+artifício). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4 e 2 pontos. A classificação aparece
@@ -63,6 +64,10 @@ Na Terra Devastada, pedras e paredes caídas fecham parte da pista em 10 pontos,
 Placas laranja com setas mostram por onde passar. Quem bate de frente para e escorrega para o lado livre. Há também
 14 buracos no asfalto: cada um tira cerca de um quarto da velocidade.
 
+No Parque das Luzes, 11 fileiras de balões ocupam parte da pista, sempre com passagem livre. Quem bate estoura o balão e
+perde quase um terço da velocidade; ele enche de novo em 9 segundos. Em 8 trechos há pipoca, que faz derrapar: 6 cobrem
+meia pista e 2 cobrem a pista toda. Os palhaços ficam fora da pista, acenando.
+
 ## Desenvolver
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
@@ -84,6 +89,7 @@ Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.githu
 | `src/desert.ts`, `src/forest.ts`, `src/rain.ts`, `src/west.ts` | Cenários do deserto, da floresta, do Infinito e do Off Road |
 | `src/dino.ts`, `src/dinosaurs.ts` | Cenário do vale (sequoias, névoa, meteoros) e modelos dos dinossauros |
 | `src/ruins.ts`, `src/fire.ts` | Cenário da cidade em ruínas, com os obstáculos, e fogo com fumaça |
+| `src/park.ts`, `src/rides.ts` | Cenário do parque (com os balões e a pipoca) e o que se mexe nele: brinquedos, lâmpadas, fogos e confete |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/smooth.ts` | Suavização dos contornos |

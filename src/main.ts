@@ -1,4 +1,4 @@
-import { ColorManagement, LinearSRGBColorSpace, LineSegments, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
+import { ColorManagement, InstancedMesh, LinearSRGBColorSpace, LineSegments, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
 import { Championship } from './championship.ts';
 import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
@@ -10,6 +10,7 @@ import { Desert } from './desert.ts';
 import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
 import { Mine } from './mine.ts';
+import { Park } from './park.ts';
 import { Rain } from './rain.ts';
 import { Ruins } from './ruins.ts';
 import { Smoother } from './smooth.ts';
@@ -40,7 +41,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park }[def.theme](scene, track);
   const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
   views.forEach((v) => scene.add(v.root));
   return { track, scene, world, views };
@@ -50,6 +51,7 @@ function discard(old: Scene): void {
   old.traverse((o) => {
     if (!(o instanceof Mesh || o instanceof Points || o instanceof LineSegments)) return;
     o.geometry.dispose();
+    if (o instanceof InstancedMesh) o.dispose();
     for (const m of [o.material].flat() as Material[]) {
       for (const v of Object.values(m)) if (v instanceof Texture) v.dispose();
       m.dispose();
@@ -271,6 +273,7 @@ function handleEvents(): void {
       case 'bump': sound.tone(120, 0.18, 0, 'square', 50); break;
       case 'ghost': sound.tone(900, 0.7, 0, 'sine', 260); sound.tone(620, 0.7, 0.05, 'triangle', 180); break;
       case 'hole': sound.tone(95, 0.22, 0, 'square', 38); sound.tone(210, 0.08, 0.02, 'sawtooth', 90); break;
+      case 'pop': sound.pop(); break;
       case 'pitIn': sound.tune([523, 392]); break;
       case 'pitOut': sound.tune([392, 523, 784]); break;
       case 'shift': sound.tone(300, 0.05); break;
@@ -342,6 +345,7 @@ function follow(dt: number): void {
   }
   world.sky.position.copy(camera.position);
   world.update(p.dist, clockNow, p.x, race.time);
+  world.balloons?.(race.popped, race.time, clockNow);
 }
 
 // ---------- Laço principal ----------
@@ -366,6 +370,7 @@ function frame(now: number): void {
   });
   follow(dt);
   if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
+  if (world.bang) { world.bang = false; if (mode === 'race') sound.firework(); }
   const p = race.player;
   const slide = Math.abs(p.steer) * Math.max(0, p.v - 35) * 0.0016;
   sound.drive(mode === 'race', race.time < 0 ? (race.controls.gas ? 0.6 : 0.1) : race.rpm(p), race.controls.gas, p.offroad && p.v > 3 ? 0.16 : Math.max(slide, world.hiss, p.slip * 0.2 * Math.min(1, p.v / 20)));

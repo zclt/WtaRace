@@ -109,6 +109,10 @@ export abstract class World {
   }
   /** Um trovão acabou de chegar: quem toca o som apaga o aviso. */
   thunder = false;
+  /** O mesmo para um fogo de artifício que acabou de abrir. */
+  bang = false;
+  /** Mostra os balões da pista: `popped` é a hora da corrida em que cada um estourou. */
+  balloons?(popped: readonly number[], race: number, time: number): void;
   /** Chiado de fundo (chuva, vento), de 0 a 1. */
   readonly hiss: number = 0;
   /** Estrada sem asfalto: sem zebra nem faixas pintadas, só os sulcos dos pneus. */
