@@ -22,7 +22,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -210,7 +210,16 @@ export const WEST: TrackDef = {
     { from: 2465, to: 2495, x: -4, w: 4.2 }, { from: 2528, to: 2550, x: 0, w: 11 }, { from: 2582, to: 2612, x: 4, w: 4.2 },
   ],
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST];
+/** Curvas longas por um vale de névoa: campo aberto na largada, bosque de sequoias, e a planície das manadas. */
+export const DINO: TrackDef = {
+  id: 'dinossauros', name: 'Vale dos Dinossauros', short: 'Dinos', theme: 'dino',
+  note: 'Neblina, sequoias gigantes, dinossauros na paisagem e meteoros no céu. No bosque a névoa fecha: siga as placas.',
+  points: streets([-120, 8, 450], [
+    [310, 10, 450, 90], [310, 14, 200, 80], [90, 18, 140, 75], [60, 22, -60, 80], [300, 20, -150, 80], [260, 14, -430, 95],
+    [-60, 10, -440, 90], [-110, 14, -200, 75], [-300, 17, -230, 80], [-470, 11.5, 30, 100], [-220, 10.5, 120, 70], [-420, 8, 300, 65], [-400, 8, 450, 60],
+  ]),
+};
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO];
 
 const STEP = 2;
 
@@ -377,6 +386,12 @@ export class Terrain {
       if (track.def.theme === 'rain') {
         const roll = 0.5 + 0.3 * Math.sin(x * 0.018 + z * 0.01) + 0.2 * Math.sin(z * 0.026 - x * 0.012 + 1);
         this.h[j * this.nx + i] = h + smooth(28, 170, d) * (3 + 40 * roll * roll);
+        continue;
+      }
+      if (track.def.theme === 'dino') {
+        // Planície perto da pista, onde ficam os bichos; morros arredondados só ao longe
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.016 - z * 0.009) + 0.2 * Math.sin(z * 0.024 + x * 0.013 + 2);
+        this.h[j * this.nx + i] = h + smooth(28, 80, d) * 2.5 * roll + smooth(70, 200, d) * 42 * roll * roll;
         continue;
       }
       if (track.def.theme === 'west') {

@@ -1,10 +1,10 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em oito pistas: Costa do Coqueiral
+Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em nove pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
 Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
-Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva) e Off Road (estrada de terra
-no Velho Oeste). Há dois modos, escolhidos no menu:
+Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
+no Velho Oeste) e Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4 e 2 pontos. A classificação aparece
@@ -55,6 +55,9 @@ visual, o carro se comporta como no seco.
 
 No Off Road, dois trechos têm três poças cada. Nelas o carro desliza e perde velocidade.
 
+No Vale dos Dinossauros, a névoa fecha dentro dos dois bosques de sequoias: as placas mostram as curvas. Os dinossauros
+ficam na paisagem e não atrapalham a corrida.
+
 ## Desenvolver
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
@@ -74,6 +77,7 @@ Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.githu
 | `src/mine.ts` | Cenário da mina |
 | `src/night.ts` | Luminárias e faróis das pistas escuras |
 | `src/desert.ts`, `src/forest.ts`, `src/rain.ts`, `src/west.ts` | Cenários do deserto, da floresta, do Infinito e do Off Road |
+| `src/dino.ts`, `src/dinosaurs.ts` | Cenário do vale (sequoias, névoa, meteoros) e modelos dos dinossauros |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/smooth.ts` | Suavização dos contornos |

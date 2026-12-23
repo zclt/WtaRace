@@ -65,6 +65,9 @@ export class Geo {
 
   get empty(): boolean { return this.pos.length === 0; }
 
+  /** Onde fica a peça que está sendo montada, para malhas feitas em coordenadas do mundo. */
+  get origin(): P { return this.o; }
+
   /** Origem e direção "para frente" das próximas peças. */
   place(x: number, y: number, z: number, fx = 0, fz = -1): this {
     const l = Math.hypot(fx, fz) || 1;
