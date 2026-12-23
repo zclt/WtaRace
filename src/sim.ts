@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { PIT, PUSH, ROAD_HALF, ROCK_EDGE, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
+import { CAR_HALF, PIT, PUSH, ROAD_HALF, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -15,7 +15,7 @@ const RIVAL_ENGINE = 1.06;
 const RESERVE_SPEED = 17;
 const PIT_SPEED = 22;
 const CAR_LEN = 4.3;
-const CAR_WID = 2;
+const CAR_WID = CAR_HALF * 2;
 
 export interface Controls { steer: number; gas: boolean; brake: boolean; }
 
@@ -50,16 +50,18 @@ export interface Car {
   bump: number;
   /** Tempo até poder levar outro susto de fantasma. */
   haunt: number;
+  /** Tempo que falta do solavanco de um buraco. */
+  hop: number;
   // rivais
   skill: number;
   lane: number;
   pitLap: number;
 }
 
-/** Até onde o centro do carro chega ao lado das pedras. */
-const ROCK_X = ROCK_EDGE - CAR_WID / 2;
+/** Duração do solavanco de um buraco, em segundos. */
+export const HOP = 0.6;
 
-export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost';
+export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost' | 'hole';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -92,7 +94,7 @@ export class Race {
       this.cars.push({
         name, color, skill, lane, pitLap, isPlayer: slot === 3,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0,
       });
     }
     this.player = this.cars[3];
@@ -208,12 +210,30 @@ export class Race {
       break; // uma mancha de cada vez: a seguinte pode pedir o outro lado
     }
 
-    // Desmoronamento: passa para a metade livre com antecedência.
-    let rockSide = 0;
-    for (const r of t.def.rocks ?? []) {
-      if (t.wrap(r.from - s) > 30 + c.v * 2.4 && (s < r.from || s > r.to + CAR_LEN)) continue;
-      rockSide = r.side;
-      target = rockSide > 0 ? Math.min(target, -3.8) : Math.max(target, 3.8);
+    // Buraco: passa ao lado. Às vezes o piloto não vê a tempo.
+    const holes = t.def.holes ?? [];
+    for (let n = 0; n < holes.length; n++) {
+      const o = holes[n], ahead = t.wrap(o.s - s);
+      if (ahead > 15 + c.v * 1.1) continue;
+      patchAhead = true;
+      if ((n * 3 + lap * 2 + this.cars.indexOf(c)) % 7 === 0) break;
+      const room = o.r + 1.5;
+      if (Math.abs(o.x - target) < room) {
+        target = o.x + (target >= o.x ? room : -room);
+        if (Math.abs(target) > 5.6) target = o.x - Math.sign(target) * room;
+      }
+      break;
+    }
+
+    // Pedras e paredes: vai com antecedência para a passagem livre mais perto. Folga maior do lado sólido.
+    const gate = t.gates.find((g) => t.wrap(g.from - s) <= 30 + c.v * 2.4 || (s >= g.from && s <= g.to + CAR_LEN));
+    let lo = -5.4, hi = 5.4;
+    if (gate) {
+      const away = ([a, b]: [number, number]) => Math.max(0, a - c.x, c.x - b) - (a + b > 0 === c.lane > 0 ? 0.5 : 0);
+      const [a, b] = gate.lanes.reduce((m, l) => (away(l) < away(m) ? l : m)), half = (b - a) / 2;
+      const room = (edge: number, solid: number) => Math.min(half, Math.abs(edge) === ROAD_HALF ? 1.6 : solid);
+      target = clamp(target, a + room(a, 3.1), b - room(b, 3.1));
+      lo = a + room(a, 1.9); hi = b - room(b, 1.9);
     }
 
     // Fantasma: mira atrás de quem atravessa. Às vezes o piloto se distrai.
@@ -239,7 +259,7 @@ export class Race {
         target = o.x + (o.x > 0 ? -3.6 : 3.6);
         if (gap < 6.5 && Math.abs(o.x - c.x) < 2) vmax = Math.min(vmax, o.v);
       }
-      target = clamp(target, rockSide < 0 ? 2.6 : -5.4, rockSide > 0 ? -2.6 : 5.4);
+      target = clamp(target, lo, hi);
     }
 
     // Compensa o empurrão da curva e corrige até o alvo.
@@ -249,7 +269,7 @@ export class Race {
     this.ai.brake = c.v > vmax + 2.5;
 
     const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
-    if (straight && !wants && !patchAhead && !rockSide && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    if (straight && !wants && !patchAhead && !gate && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
     return this.ai;
   }
 
@@ -257,6 +277,7 @@ export class Race {
     const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist);
     c.bump = Math.max(0, c.bump - h);
     c.haunt = Math.max(0, c.haunt - h);
+    c.hop = Math.max(0, c.hop - h);
     const pit = this.inPit(c);
     if (!pit && (s > PIT.end || s < PIT.start)) c.served = false;
 
@@ -338,7 +359,8 @@ export class Race {
 
     const old = c.dist;
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
-    this.hitRocks(c, old, h);
+    this.hitBlocks(c, old, h);
+    this.hitHoles(c);
     this.hitGhosts(c);
     const L = t.length;
     if (c.dist >= L * (c.lapsDone + 1) && !c.finish) {
@@ -353,24 +375,42 @@ export class Race {
     }
   }
 
-  /** Pedras sólidas: de frente o carro para e escorrega para a metade livre; de lado, raspa. */
-  private hitRocks(c: Car, old: number, h: number): void {
-    for (const r of this.track.def.rocks ?? []) {
-      const s = this.track.wrap(old), face = r.from - CAR_LEN / 2, depth = r.side * c.x - ROCK_X;
-      const step = c.dist - old;
-      if (depth <= 0 || s + step < face || s > r.to + CAR_LEN / 2) continue;
+  /** Pedras e paredes: de frente o carro para e escorrega para o lado livre mais perto; de lado, raspa. */
+  private hitBlocks(c: Car, old: number, h: number): void {
+    const s = this.track.wrap(old), step = c.dist - old;
+    for (const r of this.track.blocks) {
+      const face = r.from - CAR_LEN / 2;
+      if (s + step < face || s > r.to + CAR_LEN / 2) continue;
+      // Quanto falta para sair por cada lado; pelo lado encostado na ruína não dá
+      const left = r.l - CAR_HALF > -WALL ? c.x - (r.l - CAR_HALF) : Infinity, right = r.r + CAR_HALF < WALL ? r.r + CAR_HALF - c.x : Infinity;
+      const depth = Math.min(left, right), side = left <= right ? 1 : -1;
+      if (depth <= 0) continue;
       const hard = c.v > 12;
       if (s <= face + 0.5 && depth > 0.8) {
         c.dist = old + Math.max(0, face - s);
         c.v = Math.min(c.v, 4);
         c.nitroT = 0;
-        c.x -= r.side * Math.min(depth, 7 * h);
+        c.x -= side * Math.min(depth, 7 * h);
       } else {
-        if (c.vx * r.side > 1) c.v *= 0.9;
-        c.x -= r.side * depth;
+        if (c.vx * side > 1) c.v *= 0.9;
+        c.x -= side * depth;
       }
       c.vx = 0;
       if (hard && c.isPlayer && c.bump <= 0) { c.bump = 0.35; this.events.push('bump'); }
+    }
+  }
+
+  /** Buraco: um solavanco tira cerca de um quarto da velocidade e puxa o volante. */
+  private hitHoles(c: Car): void {
+    if (c.hop > 0 || c.finish) return;
+    for (const o of this.track.def.holes ?? []) {
+      if (Math.abs(this.track.wrap(c.dist) - o.s) > o.r + 1.3 || Math.abs(c.x - o.x) > o.r + 0.7) continue;
+      c.hop = HOP;
+      if (c.v < 10) return;
+      c.v *= 0.74;
+      c.steer = clamp(c.steer + (c.x >= o.x ? 0.45 : -0.45), -1, 1);
+      if (c.isPlayer) this.events.push('hole');
+      return;
     }
   }
 

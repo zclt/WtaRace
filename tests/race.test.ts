@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DESERT, FOREST, ghostAt, MINE, PIT, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { DESERT, FOREST, ghostAt, MINE, PIT, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, Race } from '../src/sim.ts';
 
 const track = new Track();
@@ -159,6 +159,78 @@ test('mina: há trechos com e sem luminárias, e as pedras ficam longe da largad
   assert.ok(dark > 0.3 && dark < 0.6);
   assert.equal(MINE.rocks!.length, 2);
   for (const k of MINE.rocks!) assert.ok(k.from > PIT.end + 60 && k.to < rockTrack.length - 100);
+});
+
+const ruins = new Track(RUINS);
+const alone = (dist: number, x: number, v: number) => {
+  const r = new Race(ruins), p = r.player;
+  r.cars.splice(0, 3); r.update(4);
+  Object.assign(p, { dist, x, v, gear: 4, vx: 0, steer: 0 });
+  r.controls.gas = true; r.events.length = 0;
+  return r;
+};
+
+test('terra devastada: obstáculos nas retas, longe da largada e do box, com espaço para desviar', () => {
+  assert.ok(ruins.gates.length >= 8 && RUINS.holes!.length >= 10);
+  for (const kind of ['wall', 'rubble']) assert.ok(ruins.gates.some((g) => g.kind === kind));
+  let last = -Infinity;
+  for (const g of ruins.gates) {
+    assert.ok(g.from > PIT.end + 60 && g.to < ruins.length - 100);
+    assert.ok(g.from - last > 95, `pouco tempo para trocar de lado em s=${g.from}`);
+    last = g.to;
+    // Largura livre para o centro do carro: pelo menos um carro e meio de folga
+    assert.ok(g.lanes.length > 0 && g.lanes.every(([a, b]) => b - a > 3), `passagem estreita em s=${g.from}`);
+    for (let s = g.from - 40; s < g.to + 5; s += 5) assert.ok(Math.abs(ruins.k[ruins.index(s)]) < 1 / 150, `obstáculo em curva, s=${s}`);
+    for (const h of RUINS.holes!) assert.ok(h.s < g.from - 45 || h.s > g.to + 30, `buraco perto demais do obstáculo em s=${h.s}`);
+  }
+  for (const h of RUINS.holes!) {
+    assert.ok(h.s > PIT.end + 60 && h.s < ruins.length - 100);
+    assert.ok(Math.max(7 + h.x, 7 - h.x) - h.r - 0.7 > 3, `sem saída no buraco em s=${h.s}`);
+  }
+});
+
+test('terra devastada: bater em qualquer obstáculo para o carro, que escorrega para uma passagem e segue', () => {
+  for (const g of ruins.gates) for (let x = -6; x <= 6; x += 1.5) {
+    const free = g.lanes.some(([a, b]) => x >= a && x <= b), r = alone(g.from - 25, x, 45), p = r.player;
+    let slowest = 99, time = 0;
+    while (p.dist < g.to + 8 && time < 15) {
+      r.update(1 / 60); time += 1 / 60;
+      if (free) p.x = x;
+      slowest = Math.min(slowest, p.v);
+      if (p.dist > g.from && p.dist < g.to) assert.ok(g.lanes.some(([a, b]) => p.x >= a - 0.01 && p.x <= b + 0.01) || Math.abs(p.x) > 7, `dentro do obstáculo em s=${g.from}, x=${p.x}`);
+    }
+    assert.ok(time < 7, `preso em s=${g.from}, x=${x}`);
+    if (free) assert.ok(slowest > 40, `a passagem deveria estar livre em s=${g.from}, x=${x}`);
+    else if (g.lanes.every(([a, b]) => x < a - 0.8 || x > b + 0.8)) assert.ok(slowest < 6, `deveria bater em s=${g.from}, x=${x}`);
+  }
+});
+
+test('buraco: tira velocidade uma vez, sem parar o carro; ao lado não muda nada', () => {
+  for (const h of RUINS.holes!) {
+    const pass = (x: number) => { const r = alone(h.s - 8, x, 50); for (let i = 0; i < 30; i++) { r.player.x = x; r.update(1 / 60); } return { v: r.player.v, n: r.events.filter((e) => e === 'hole').length }; };
+    const hit = pass(h.x), miss = pass(h.x + (h.x > 0 ? -1 : 1) * (h.r + 0.9));
+    assert.equal(hit.n, 1); assert.equal(miss.n, 0);
+    assert.ok(hit.v > 30 && hit.v < miss.v * 0.85);
+  }
+});
+
+test('terra devastada: os rivais passam por todos os obstáculos sem bater e desviam da maioria dos buracos', () => {
+  const r = new Race(ruins), was = r.cars.map(() => 0);
+  r.demo = true;
+  let hits = 0, holes = 0;
+  run(r, () => {
+    r.cars.forEach((c, i) => {
+      const s = ruins.wrap(c.dist);
+      if (ruins.gates.some((g) => s > g.from - 6 && s < g.to) && c.v < 15) hits++;
+      if (c.hop > was[i]) holes++;
+      was[i] = c.hop;
+    });
+    return r.cars.every((c) => c.finish > 0);
+  });
+  const total = 4 * LAPS * RUINS.holes!.length;
+  console.log(`${holes} buracos em ${total} passagens`);
+  assert.equal(hits, 0);
+  assert.ok(holes > 0 && holes < total * 0.35);
 });
 
 const crossing = (def: typeof SNOW, from: number, x: number, seconds = 1.6) => {

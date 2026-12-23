@@ -4,13 +4,14 @@ import { Sound } from './audio.ts';
 import { CarView } from './car.ts';
 import { Hud } from './hud.ts';
 import { trackCards, trackInfo } from './menu.ts';
-import { Race } from './sim.ts';
+import { HOP, Race } from './sim.ts';
 import { City } from './city.ts';
 import { Desert } from './desert.ts';
 import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
 import { Mine } from './mine.ts';
 import { Rain } from './rain.ts';
+import { Ruins } from './ruins.ts';
 import { Smoother } from './smooth.ts';
 import { Snow } from './snow.ts';
 import { fullscreen, HANDHELD, Touch, touching } from './touch.ts';
@@ -39,7 +40,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins }[def.theme](scene, track);
   const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
   views.forEach((v) => scene.add(v.root));
   return { track, scene, world, views };
@@ -269,6 +270,7 @@ function handleEvents(): void {
       case 'nitro': sound.tone(180, 1.1, 0, 'sawtooth', 900); break;
       case 'bump': sound.tone(120, 0.18, 0, 'square', 50); break;
       case 'ghost': sound.tone(900, 0.7, 0, 'sine', 260); sound.tone(620, 0.7, 0.05, 'triangle', 180); break;
+      case 'hole': sound.tone(95, 0.22, 0, 'square', 38); sound.tone(210, 0.08, 0.02, 'sawtooth', 90); break;
       case 'pitIn': sound.tune([523, 392]); break;
       case 'pitOut': sound.tune([392, 523, 784]); break;
       case 'shift': sound.tone(300, 0.05); break;
@@ -332,6 +334,7 @@ function follow(dt: number): void {
   // Na serra a câmera não acompanha toda a inclinação: a ladeira aparece mais.
   const level = track.def.theme === 'snow' ? (b.y - a.y) * 0.35 : 0;
   camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1 - level, b.z + (b.tx / hb) * x);
+  if (p.hop > 0) camera.position.y += 0.16 * Math.sin((HOP - p.hop) * 26) * (p.hop / HOP);
   const fov = lens(60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0));
   if (Math.abs(fov - camera.fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);

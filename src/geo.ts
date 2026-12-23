@@ -82,6 +82,9 @@ export class Geo {
     return [this.o[0] - fz * p[0] + fx * p[2], this.o[1] + p[1], this.o[2] + fx * p[0] + fz * p[2]];
   }
 
+  /** Ponto local da peça que está sendo montada, em coordenadas do mundo. */
+  spot(p: P): P { return this.w(p); }
+
   /** Triângulo no mundo, virado para longe do ponto `inside`. `light` dá a luz de cada vértice, no lugar do tom geral. */
   tri(a: P, b: P, c: P, color: number, inside: P, lit = true, light?: [P, P, P]): void {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
