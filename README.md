@@ -1,15 +1,27 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em quinze pistas: Costa do Coqueiral
-(litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
-Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
-Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
-no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoros no céu), Terra Devastada
-(cidade em ruínas ao pôr do sol, com obstáculos na pista), Parque das Luzes (parque de diversões à noite, com fogos de
-artifício), Ilha da Magia (Florianópolis no fim da tarde: Beira-Mar Norte, ponte Hercílio Luz e SC-403), Coração da
-Amazônia (floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada), Travessia Oceânica
-(ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro) e Noite do Terror (campo aberto e milharais
-sob a lua vermelha, com zumbis, lobisomens e vampiros). Há dois modos, escolhidos no menu:
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em quinze pistas. Jogue em
+https://zclt.github.io/WtaRace/, no computador ou no celular.
+
+| # | Pista | Lugar | O que exige cuidado |
+| --- | --- | --- | --- |
+| 1 | Costa do Coqueiral | Litoral, de dia | |
+| 2 | Cidade Lua Cheia | Cidade, à noite | |
+| 3 | Serra da Aurora | Montanhas geladas, ao amanhecer | Neve na pista |
+| 4 | Mina do Breu | Mina abandonada, toda dentro da montanha | Desmoronamentos e trechos escuros |
+| 5 | Deserto Escaldante | Dunas e pirâmides | Areia na pista |
+| 6 | Floresta Assustadora | Noite sem lua | Fantasmas que atravessam a pista |
+| 7 | O Infinito | Um 8 com ponte, na chuva | |
+| 8 | Off Road | Estrada de terra no Velho Oeste | Poças |
+| 9 | Vale dos Dinossauros | Sequoias gigantes na neblina, com meteoros no céu | Névoa nos bosques |
+| 10 | Terra Devastada | Cidade em ruínas, ao pôr do sol | Pedras, paredes e buracos |
+| 11 | Parque das Luzes | Parque de diversões à noite, com fogos de artifício | Balões e pipoca |
+| 12 | Ilha da Magia | Florianópolis no fim da tarde: Beira-Mar Norte, ponte Hercílio Luz e SC-403 | |
+| 13 | Coração da Amazônia | Floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada | Fumaça da queimada |
+| 14 | Travessia Oceânica | Ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro | |
+| 15 | Noite do Terror | Campo aberto e milharais sob a lua vermelha, com zumbis, lobisomens e vampiros | |
+
+Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
 - **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4, 3, 2 e 1 ponto. A classificação aparece
@@ -18,8 +30,8 @@ sob a lua vermelha, com zumbis, lobisomens e vampiros). Há dois modos, escolhid
 
 ## Jogar
 
-Abra `dist/index.html` com dois cliques. É um arquivo único, sem servidor nem internet.
-Se a pasta `dist` não existir, rode `npm install` e `npm run build`.
+No navegador, abra https://zclt.github.io/WtaRace/. Para jogar sem internet, abra `dist/index.html` com dois cliques: é um
+arquivo único, sem servidor. Se a pasta `dist` não existir, rode `npm install` e `npm run build`.
 
 | Tecla | Ação |
 | --- | --- |
@@ -97,13 +109,30 @@ A Travessia Oceânica não tem obstáculos. Só a largada e o box ficam em terra
 ponte, com um vão estaiado por onde passa um navio de carga, e um túnel de 1 km que desce a 18 m de profundidade. Mais da
 metade dele tem paredes de vidro, com baleias, tubarões, raias e cardumes em volta.
 
+A Noite do Terror não tem obstáculos: zumbis, lobisomens e vampiros são só cenário. Pórticos com letreiro anunciam o
+milharal, a vila dos mortos, a planície dos lobisomens e a estrada do castelo.
+
 ## Desenvolver
+
+Precisa do Node.js 24 (a versão usada na publicação). Na primeira vez, rode `npm install`.
 
 - `npm run dev`: abre o jogo e recarrega a cada mudança
 - `npm run build`: gera `dist/index.html`
 - `npm test` e `npm run typecheck`: conferem as regras e os tipos
 
 Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.github/workflows/pages.yml`).
+
+### Criar uma pista
+
+O passo a passo está no [CLAUDE.md](CLAUDE.md): limites do traçado, obstáculos, terreno, cenário, tudo o que precisa ser
+ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Code. Em resumo:
+
+1. Traçado e terreno em `src/track.ts`, com a pista no fim da lista `TRACKS`.
+2. Cenário em um arquivo próprio, com uma classe que estende `World` (ou `Night`, nas pistas escuras).
+3. Ligação em `src/main.ts`, cor e colunas em `src/style.css`, luz do carro em `src/car.ts`.
+4. Teste próprio em `tests/track.test.ts` e atualização deste README.
+
+### Arquivos
 
 | Arquivo | Conteúdo |
 | --- | --- |
