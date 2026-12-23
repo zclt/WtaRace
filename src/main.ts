@@ -7,6 +7,7 @@ import { trackCards, trackInfo } from './menu.ts';
 import { Race } from './sim.ts';
 import { City } from './city.ts';
 import { Desert } from './desert.ts';
+import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
 import { Mine } from './mine.ts';
 import { Rain } from './rain.ts';
@@ -38,7 +39,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino }[def.theme](scene, track);
   const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
   views.forEach((v) => scene.add(v.root));
   return { track, scene, world, views };
