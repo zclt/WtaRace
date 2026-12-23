@@ -47,8 +47,8 @@ function spray(colors: number[]): BufferGeometry {
 }
 let flameGeo: BufferGeometry | null = null;
 
-const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8] };
-const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d };
+const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8], island: [1.03, 0.95, 0.86] };
+const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d, island: 0x37363c };
 
 type P = [number, number, number];
 /** Cortes da carroceria, da frente para trás: z, meia largura e altura da soleira, da cintura, do ombro, da borda de cima e altura no meio. */

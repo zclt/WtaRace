@@ -9,6 +9,7 @@ import { City } from './city.ts';
 import { Desert } from './desert.ts';
 import { Dino } from './dino.ts';
 import { Forest } from './forest.ts';
+import { Island } from './island.ts';
 import { Mine } from './mine.ts';
 import { Park } from './park.ts';
 import { Rain } from './rain.ts';
@@ -41,7 +42,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; fleet: Fleet; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island }[def.theme](scene, track);
   return { track, scene, world, fleet: new Fleet(new Race(track).cars, def.theme, scene) };
 }
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
