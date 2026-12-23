@@ -2,7 +2,12 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060912">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WTA Race">
 <title>WTA Race</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141a33'/%3E%3Cpath d='M4 23h6v5H6a2 2 0 0 1-2-2zM22 23h6v3a2 2 0 0 1-2 2h-4z' fill='%2305070f'/%3E%3Cpath d='M11 5h10q2 0 3 3l2 6H6l2-6q1-3 3-3z' fill='%23e8412f'/%3E%3Cpath d='M11 8h10l2 6H9z' fill='%23a9dcff'/%3E%3Cpath d='M14 5h4v3h-4z' fill='%23fff'/%3E%3Cpath d='M6 14h20q3 2 3 6v3q0 2-2 2H5q-2 0-2-2v-3q0-4 3-6z' fill='%23e8412f'/%3E%3Cpath d='M2 11h28v3H2z' fill='%23ff6a4d'/%3E%3Cpath d='M5 18h6v4H5zM21 18h6v4h-6z' fill='%23ffd23f'/%3E%3Cpath d='M13 18h6v4h-6z' fill='%23fff'/%3E%3C/svg%3E">
 </head>
@@ -25,6 +30,25 @@
     <div class="bar"><i id="rpm"></i></div>
     <div class="row"><span>Combustível</span><div class="bar"><i id="fuel"></i></div></div>
     <div class="row"><span>Nitro</span><b id="nitro"></b></div>
+  </div>
+  <div id="touch" hidden>
+    <div class="corner">
+      <b id="mute" data-key="KeyM" role="button" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 8q3 4 0 8M18.5 5.5q5 6.5 0 13"/></svg></b>
+      <b data-key="KeyP" role="button" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></b>
+    </div>
+    <div class="wheel">
+      <b data-key="ArrowLeft" role="button" aria-label="Virar à esquerda"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></b>
+      <b data-key="ArrowRight" role="button" aria-label="Virar à direita"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></b>
+    </div>
+    <div class="pedals">
+      <div class="shift">
+        <b data-key="KeyQ" role="button" aria-label="Descer marcha">−</b>
+        <b data-key="KeyE" role="button" aria-label="Subir marcha">+</b>
+      </div>
+      <b class="boost" data-key="Space" role="button">Nitro</b>
+      <b data-key="ArrowDown" role="button">Frear</b>
+      <b class="gas" data-key="ArrowUp" role="button">Acelerar</b>
+    </div>
   </div>
 </div>
 

@@ -26,6 +26,15 @@ Se a pasta `dist` não existir, rode `npm install` e `npm run build`.
 | M | Som |
 | F | Contador de FPS |
 
+### No celular
+
+Abra https://zclt.github.io/WtaRace/ no navegador do celular. Os botões de virar, acelerar, frear, nitro, som e pausa
+aparecem na tela (e os de marcha, no câmbio manual). Funciona em pé, mas é melhor com o celular deitado. No Android a
+corrida abre em tela cheia. No iPhone, para jogar em tela cheia, use Compartilhar > Adicionar à Tela de Início.
+Trocar de aplicativo pausa a corrida.
+
+### Dicas
+
 O tanque dura cerca de 3 voltas. O BOX fica logo depois da largada, à direita (na Serra da Aurora, à esquerda): entre na faixa
 de entrada e o carro para sozinho na vaga verde.
 
@@ -71,4 +80,5 @@ Cada merge na `main` confere os testes e publica o jogo no GitHub Pages (`.githu
 | `src/car.ts` | Modelo do carro |
 | `src/menu.ts` | Cartões e resumo das pistas no menu |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
+| `src/touch.ts` | Botões de toque e tela cheia no celular |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |
