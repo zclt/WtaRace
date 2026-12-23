@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
+import { INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -94,4 +94,19 @@ test('Coração da Amazônia: muitas curvas e ladeiras, água só sob a ponte, e
   let last = PIT.end + 100;
   for (const [a, b] of [WILDS.tunnel, WILDS.village, JUNGLE.bridge!, WILDS.mine, WILDS.burn]) { assert.ok(a > last && b > a); last = b; }
   assert.ok(last < t.length - 100);
+});
+
+test('Travessia Oceânica: em terra só na ilha; o resto é ponte sobre o mar, com o túnel bem abaixo da água', () => {
+  const t = new Track(OCEAN), g = new Terrain(t), p = newSample(), [a, b] = OCEAN.tunnel!;
+  let land = 0, deep = 0;
+  for (let s = 0; s < t.length; s += 4) {
+    t.at(s, p);
+    if (!t.onBridge(s)) { land += 4; assert.ok(oceanLand(p.x, p.z) > 20 && g.at(p.x, p.z) > 2, `pista no mar em s=${s}`); continue; }
+    if (s > a && s < b) { if (p.y < -11.8) deep += 4; assert.ok(p.y - g.at(p.x, p.z) > 3.2, `túnel enterrado em s=${s}`); }
+    else assert.ok(p.y > 3.9, `ponte dentro da água em s=${s}`);
+  }
+  console.log(`${land} m na ilha, ${b - a} m de túnel, ${deep} m com paredes de vidro`);
+  assert.ok(land < t.length * 0.2 && deep > 450);
+  // Altura para o navio passar embaixo do vão estaiado
+  assert.ok(t.at(921, p).y > 28 && Math.abs(t.k[t.index(921)]) < 1 / 400);
 });
