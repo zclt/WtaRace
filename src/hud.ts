@@ -9,7 +9,7 @@ export const clock = (t: number): string => {
   const c = Math.max(0, Math.floor(t * 100));
   return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 export class Hud {
   private last = new Map<string, string>();
@@ -91,6 +91,7 @@ export class Hud {
       else if (p.haunt > 0) hint = 'Um fantasma atravessou o carro!';
       else if (p.lapsDone === 0 && this.track.def.ghosts && this.track.wrap(this.track.def.ghosts[0].s - this.track.wrap(p.dist)) < 220) hint = 'Fantasmas na pista! Desvie deles';
       else if (p.pop > 0) hint = 'Estourou um balão! O carro perdeu velocidade';
+      else if (p.hit > 0) hint = 'Batida! Os dois carros perderam velocidade';
       else if (p.hop > 0) hint = 'Buraco! O carro perdeu velocidade';
       else if (p.lapsDone === 0 && gate) {
         const [a, b] = gate.lanes[0], way = gate.lanes.length > 1 ? 'por um dos lados' : a + b < -1 ? 'pela esquerda' : a + b > 1 ? 'pela direita' : 'pelo meio';

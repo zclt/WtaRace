@@ -1,8 +1,8 @@
 // Campeonato: uma corrida em cada pista, na ordem do menu, com pontos somados. Não depende do navegador.
 import { TRACKS, type TrackDef } from './track.ts';
 
-/** Pontos do 1º ao 4º lugar em cada corrida. */
-export const POINTS = [10, 6, 4, 2];
+/** Pontos do 1º ao 6º lugar em cada corrida. */
+export const POINTS = [10, 6, 4, 3, 2, 1];
 
 export interface Standing { name: string; /** Pontos em cada corrida já feita. */ races: number[]; total: number; }
 

@@ -1,6 +1,6 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 3 rivais do computador, em onze pistas: Costa do Coqueiral
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em onze pistas: Costa do Coqueiral
 (litoral, de dia), Cidade Lua Cheia (cidade, à noite), Serra da Aurora (montanhas geladas, ao amanhecer),
 Mina do Breu (mina abandonada, toda dentro da montanha), Deserto Escaldante (dunas e pirâmides), Floresta
 Assustadora (noite sem lua, com fantasmas), O Infinito (um 8 com ponte, na chuva), Off Road (estrada de terra
@@ -9,7 +9,7 @@ no Velho Oeste), Vale dos Dinossauros (sequoias gigantes na neblina, com meteoro
 artifício). Há dois modos, escolhidos no menu:
 
 - **Corrida**: uma corrida avulsa na pista que você escolher.
-- **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4 e 2 pontos. A classificação aparece
+- **Campeonato**: uma corrida em cada pista, na ordem acima, valendo 10, 6, 4, 3, 2 e 1 ponto. A classificação aparece
   depois de cada corrida. No empate, vale quem tem mais vitórias, depois mais segundos lugares e assim por diante e,
   por fim, a corrida mais recente. O progresso fica guardado entre as corridas.
 
@@ -34,6 +34,20 @@ Abra https://zclt.github.io/WtaRace/ no navegador do celular. Os botões de vira
 aparecem na tela (e os de marcha, no câmbio manual). Funciona em pé, mas é melhor com o celular deitado. No Android a
 corrida abre em tela cheia. No iPhone, para jogar em tela cheia, use Compartilhar > Adicionar à Tela de Início.
 Trocar de aplicativo pausa a corrida.
+
+### Rivais
+
+| Piloto | Personalidade | Como corre |
+| --- | --- | --- |
+| Bia Maré | Técnica | A mais rápida nas curvas, não erra e evita contato |
+| Téo Caju | Agressivo | Motor forte; joga o carro em cima de quem está ao lado |
+| Nando Brisa | Estrategista | Guarda o nitro para o fim e só abastece o que falta |
+| Rita Trovão | Arrojada | A mais veloz nas retas, gasta o nitro cedo e erra mais |
+| Caio Muralha | Defensivo | Fecha a porta para quem vem atrás |
+
+Quando dois carros batem, os dois perdem velocidade e o nitro que estiver aceso. Na batida por trás, quem bate perde mais.
+Quem fica para trás da pessoa aperta o ritmo, e quem abre muita vantagem alivia um pouco.
+A dificuldade geral é o `PACE`, e o jeito de cada um está em `RIVALS`, os dois em `src/sim.ts`.
 
 ### Dicas
 

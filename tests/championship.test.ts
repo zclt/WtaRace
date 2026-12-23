@@ -4,7 +4,7 @@ import { Championship, POINTS } from '../src/championship.ts';
 import { Race } from '../src/sim.ts';
 import { Track, TRACKS } from '../src/track.ts';
 
-const N = ['A', 'B', 'C', 'D'];
+const N = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 test('campeonato: passa por todas as pistas em ordem, soma pontos e termina', () => {
   const c = new Championship(), seen: string[] = [];
@@ -16,14 +16,14 @@ test('campeonato: passa por todas as pistas em ordem, soma pontos e termina', ()
 });
 
 test('campeonato: empate decide por vitórias e depois pela corrida mais recente', () => {
-  const wins = new Championship([['A', 'B', 'C', 'D'], ['C', 'B', 'D', 'A']]); // A, B e C: 12, 12 e 14
-  assert.deepEqual(wins.standings(N).map((s) => s.name + s.total), ['C14', 'A12', 'B12', 'D6']);
-  const last = new Championship([['A', 'B', 'C', 'D'], ['B', 'A', 'D', 'C']]);
-  assert.deepEqual(last.standings(N).map((s) => s.name), ['B', 'A', 'D', 'C']);
+  const wins = new Championship([['A', 'B', 'C', 'D', 'E', 'F'], ['C', 'B', 'D', 'E', 'A', 'F']]); // A e B empatam em 12, A tem uma vitória
+  assert.deepEqual(wins.standings(N).map((s) => s.name + s.total), ['C14', 'A12', 'B12', 'D7', 'E5', 'F2']);
+  const last = new Championship([['A', 'B', 'C', 'D', 'E', 'F'], ['B', 'A', 'D', 'C', 'F', 'E']]);
+  assert.deepEqual(last.standings(N).map((s) => s.name), ['B', 'A', 'D', 'C', 'F', 'E']);
 });
 
 test('campeonato: guarda e retoma; dado estranho começa um novo', () => {
-  const c = new Championship([['B', 'A', 'C', 'D']]);
+  const c = new Championship([['B', 'A', 'C', 'D', 'F', 'E']]);
   assert.deepEqual(Championship.load(c.save(), N).results, c.results);
   const older = JSON.stringify({ tracks: TRACKS.slice(0, 4).map((t) => t.id), results: c.results });
   assert.deepEqual(Championship.load(older, N).results, c.results, 'pistas novas no fim não apagam o campeonato em andamento');

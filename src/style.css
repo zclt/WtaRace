@@ -86,6 +86,9 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #stage:has(#cup:not([hidden])) { max-width: 54rem; width: 100%; }
 #trackNo { color: var(--accent); font-size: 1.1rem; font-weight: 600; margin-bottom: -.7rem; }
 #trackNote:empty { display: none; }
+#rivals { color: var(--soft); }
+#rivals span { display: inline-block; margin: 0 .7rem 0 .4rem; color: #eef4ff; }
+#rivals span::before { content: ""; display: inline-block; width: .7rem; height: .7rem; margin-right: .4rem; background: var(--car); }
 #trackInfo { display: flex; align-items: center; gap: 2rem; }
 #trackInfo svg { width: 10rem; height: 10rem; flex: none; }
 #menu path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
@@ -161,7 +164,7 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; margin-ri
   .cupmode #stage .buttons { position: sticky; bottom: max(.6rem, env(safe-area-inset-bottom)); }
 }
 /* Bem baixa (com a barra do navegador): ficam só os textos essenciais */
-@media (max-height: 380px) { #stage > p:not([id]), #cup p { display: none; } }
+@media (max-height: 380px) { #stage > p:not([id]), #rivals, #cup p { display: none; } }
 .touch #keys { display: none; }
 
 /* Controles de toque */
