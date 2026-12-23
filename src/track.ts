@@ -22,7 +22,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -34,7 +34,7 @@ export interface TrackDef {
   ghosts?: Ghost[];
   /** Túnel que atravessa um morro. */
   tunnel?: [number, number];
-  /** Trecho em ponte, que passa por cima de outro trecho. */
+  /** Trecho em ponte, que passa por cima de outro trecho ou da água. */
   bridge?: [number, number];
   /** Desmoronamentos: pedras sólidas que fecham meia pista. */
   rocks?: RockFall[];
@@ -123,6 +123,8 @@ function streets(start: XYZ, corners: [number, number, number, number][]): XYZ[]
   };
   for (let c = 0; c < n; c++) {
     const [x, y, z, r] = corners[c], a = c ? corners[c - 1] : start, b = c + 1 < n ? corners[c + 1] : start;
+    // Ponto no meio de uma reta: só muda a altura.
+    if (!r) { line([x, y, z]); continue; }
     const la = Math.hypot(x - a[0], z - a[2]), lb = Math.hypot(b[0] - x, b[2] - z);
     const ux = (x - a[0]) / la, uz = (z - a[2]) / la, vx = (b[0] - x) / lb, vz = (b[2] - z) / lb;
     const turn = Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz), cut = r * Math.tan(Math.abs(turn) / 2), sg = Math.sign(turn);
@@ -281,7 +283,25 @@ export const PARK: TrackDef = {
     ...row(2055, 0), ...row(2290, 4.6, 1.2), ...row(2640, -5, 5), ...row(3110, -4.6, -1.2), ...row(3210, 4.6, 1.2),
   ],
 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK];
+/**
+ * Inspirada em Florianópolis: a avenida à beira da baía, a ponte pênsil para o oeste, contra o sol, e a volta pela
+ * rodovia entre os morros e as dunas do norte. A baía fica no meio do circuito.
+ */
+export const ISLAND: TrackDef = {
+  id: 'floripa', name: 'Ilha da Magia', short: 'Floripa', theme: 'island',
+  note: 'Fim de tarde em Florianópolis: Beira-Mar Norte, ponte Hercílio Luz e SC-403, até as dunas dos Ingleses. Sem obstáculos: é só acelerar.',
+  points: streets([330, 5, -260], [
+    [330, 5.5, 100, 0], [330, 14, 400, 85], [20, 23, 400, 0], [-400, 14, 400, 80], [-400, 15, 215, 70], [-255, 20, 90, 70], [-400, 25, -60, 75],
+    [-330, 25, -270, 80], [-420, 22, -440, 75], [-130, 13, -440, 70], [20, 9, -310, 75], [170, 6, -440, 70], [330, 5, -440, 70],
+  ]),
+  bridge: [719, 1165],
+};
+/** Onde a água entra no mapa da ilha: metros para dentro da margem (negativo em terra). */
+export function islandWater(x: number, z: number): number {
+  const east = 300 - 66 * smooth(290, 350, z) + 4 * Math.sin(z * 0.03), west = -196 + 8 * Math.sin(z * 0.021 + 1), north = -232 + 6 * Math.sin(x * 0.03);
+  return Math.max(Math.min(east - x, x - west, z - north), z - 484 + 5 * Math.sin(x * 0.024), -500 - z + 7 * Math.sin(x * 0.02));
+}
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND];
 
 const STEP = 2;
 
@@ -487,6 +507,15 @@ export class Terrain {
         // Gramado quase plano para os brinquedos; morros só ao longe
         const roll = 0.5 + 0.5 * Math.sin(x * 0.015 - z * 0.012);
         this.h[j * this.nx + i] = h + smooth(30, 90, d) * 1.6 * roll + smooth(120, 230, d) * 16 * roll;
+        continue;
+      }
+      if (track.def.theme === 'island') {
+        // Morros de mata a oeste e noroeste; terreno plano na avenida; dunas ao norte; e a baía no meio
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.019 + z * 0.011) + 0.2 * Math.sin(z * 0.027 - x * 0.012 + 1), west = smooth(-90, -230, x);
+        const dune = smooth(-190, -110, x) * smooth(300, 230, x) * smooth(-250, -330, z);
+        h += west * smooth(38, 160, d) * (10 + 58 * roll * roll) + dune * smooth(26, 60, d) * (1 + 9 * smooth(-490, -400, z) * Math.abs(Math.sin(x * 0.028 + z * 0.017)));
+        h += (-7 - h) * smooth(-8, 24, islandWater(x, z));
+        this.h[j * this.nx + i] = h;
         continue;
       }
       if (track.def.theme === 'west') {

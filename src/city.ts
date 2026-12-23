@@ -118,7 +118,7 @@ export function textBoards(scene: Scene, list: Board[], names: [string, string, 
 }
 
 /** Prédios com janelas: paredes com textura, uma malha por bloco. */
-class Towers {
+export class Towers {
   private pos: number[] = []; private col: number[] = []; private uv: number[] = [];
   get empty(): boolean { return !this.pos.length; }
 
