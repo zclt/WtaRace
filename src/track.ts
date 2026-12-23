@@ -184,7 +184,7 @@ export const MINE: TrackDef = {
 };
 /** Quatro retas longas entre dunas, com areia soprada sobre o asfalto. */
 export const DESERT: TrackDef = {
-  id: 'deserto', name: 'Deserto Escaldante', short: 'Deserto', theme: 'desert', rivalPace: 0.99, surface: 'sand',
+  id: 'deserto', name: 'Deserto Escaldante', short: 'Deserto', theme: 'desert', rivalPace: 0.97, surface: 'sand',
   note: 'Retas para acelerar tudo. A areia segura o carro: em 3 pontos ela cobre meia pista e dá para desviar; em 1 ponto cobre a pista toda.',
   points: streets([330, 10, 250], [
     [330, 14, -510, 100], [-470, 18, -510, 100], [-470, 12, -140, 95], [90, 9, 70, 110], [70, 10, 480, 85], [330, 10, 480, 85],
@@ -242,7 +242,7 @@ export const DINO: TrackDef = {
 };
 /** Avenida arrasada ao pôr do sol: a reta da largada aponta para o sol; pedras, paredes e buracos ficam só nas retas. */
 export const RUINS: TrackDef = {
-  id: 'devastada', name: 'Terra Devastada', short: 'Ruínas', theme: 'ruins',
+  id: 'devastada', name: 'Terra Devastada', short: 'Ruínas', theme: 'ruins', rivalPace: 0.975,
   note: 'Cidade destruída ao pôr do sol. Pedras e paredes caídas fecham parte da pista: as placas mostram por onde passar. Desvie também dos buracos.',
   points: streets([200, 10, 440], [
     [-420, 12, 440, 85], [-420, 16, 150, 70], [-220, 18, 70, 65], [-220, 20, -130, 65], [-420, 21, -210, 65], [-400, 19, -430, 80],

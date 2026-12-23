@@ -10,12 +10,45 @@ const TANK_LAPS = 3.1;
 const GEAR_TOP = [18, 31, 44, 57, 70];
 const GEAR_ACC = [11, 8.6, 6.6, 5, 3.9];
 const DRAG = 0.0006;
-/** Motor dos rivais em relação ao da pessoa: aumente para deixar o jogo mais difícil. */
-const RIVAL_ENGINE = 1.06;
 const RESERVE_SPEED = 17;
 const PIT_SPEED = 22;
 const CAR_LEN = 4.3;
 const CAR_WID = CAR_HALF * 2;
+
+/** Jeito de dirigir de um rival. */
+export interface Style {
+  name: string;
+  color: number;
+  /** Personalidade em uma palavra, mostrada no menu. */
+  label: string;
+  /** Velocidade nas curvas em relação à ideal da pista. */
+  corner: number;
+  /** Força do motor em relação à da pessoa. */
+  engine: number;
+  /** Vontade de encostar em quem está ao lado, de 0 a 1. */
+  push: number;
+  /** Quanto fecha a porta para quem vem atrás, de 0 a 1. */
+  block: number;
+  /** Erros por minuto: abre a curva e perde ritmo. */
+  flaws: number;
+  /** Volta a partir da qual usa o nitro, e quantas vezes por segundo pensa nisso na reta. */
+  nitro: [number, number];
+  /** Só abastece o que falta para terminar. */
+  thrifty: boolean;
+  lane: number;
+  pitLap: number;
+}
+
+/** Os rivais, na ordem do grid. A pessoa larga atrás deles. Para mudar a dificuldade de todos, use PACE. */
+export const RIVALS: Style[] = [
+  { name: 'Bia Maré', color: 0x19b5c9, label: 'técnica', corner: 1.1, engine: 1.07, push: 0, block: 0.15, flaws: 0, nitro: [1, 0.22], thrifty: false, lane: -3.2, pitLap: 3 },
+  { name: 'Téo Caju', color: 0xf2c230, label: 'agressivo', corner: 1.06, engine: 1.12, push: 1, block: 0.4, flaws: 0.8, nitro: [1, 0.3], thrifty: false, lane: 3.2, pitLap: 2 },
+  { name: 'Nando Brisa', color: 0x8a4fd0, label: 'estrategista', corner: 1.06, engine: 1.07, push: 0, block: 0.15, flaws: 0.2, nitro: [3, 2.5], thrifty: true, lane: 0, pitLap: 3 },
+  { name: 'Rita Trovão', color: 0xff7ab8, label: 'arrojada', corner: 1.09, engine: 1.13, push: 0.4, block: 0.1, flaws: 2.4, nitro: [1, 1], thrifty: false, lane: -1.6, pitLap: 2 },
+  { name: 'Caio Muralha', color: 0x3fae5a, label: 'defensivo', corner: 1.05, engine: 1.1, push: 0.15, block: 1, flaws: 0.3, nitro: [2, 0.3], thrifty: false, lane: 1.6, pitLap: 3 },
+];
+/** Ritmo de todos os rivais: aumente para deixar o jogo mais difícil. */
+const PACE = 1;
 
 export interface Controls { steer: number; gas: boolean; brake: boolean; }
 
@@ -54,14 +87,22 @@ export interface Car {
   hop: number;
   /** Tempo até poder perder velocidade em outro balão. */
   pop: number;
+  /** Tempo até uma nova batida entre carros tirar velocidade. */
+  hit: number;
   // rivais
-  skill: number;
+  style: Style | null;
+  /** Encostando de propósito (positivo) ou esperando para tentar de novo (negativo). */
+  raid: number;
+  /** Tempo que falta de um erro de pilotagem. */
+  flaw: number;
   lane: number;
   pitLap: number;
 }
 
 /** Duração do solavanco de um buraco, em segundos. */
 export const HOP = 0.6;
+/** Segundos entre uma perda de velocidade e outra quando dois carros se tocam. */
+const HIT = 1.2;
 /** Segundos até um balão estourado voltar, já cheio. */
 export const REFILL = 9;
 
@@ -82,29 +123,27 @@ export class Race {
   /** Instante em que cada balão da pista estourou pela última vez. */
   readonly popped: number[];
   private gasWas = false;
-  private seed = 7;
+  private seed: number;
+  private readonly luck: number;
   readonly track: Track;
   private readonly pace: number;
 
-  constructor(track: Track) {
+  /** Cada semente dá uma corrida um pouco diferente. */
+  constructor(track: Track, seed = 7) {
     this.track = track;
+    this.seed = this.luck = seed;
     this.pace = track.def.rivalPace ?? 1;
     this.popped = (track.def.balloons ?? []).map(() => -Infinity);
-    const grid: [string, number, number, number, number, number][] = [
-      // nome, cor, ritmo, faixa, volta do pit, posição no grid
-      ['Bia Maré', 0x19b5c9, 1.05, -3.2, 3, 0],
-      ['Téo Caju', 0xf2c230, 1.035, 3.2, 2, 1],
-      ['Nando Brisa', 0x8a4fd0, 1.02, 0, 3, 2],
-      ['Você', 0xe8412f, 0.985, 2.6, 3, 3],
-    ];
-    for (const [name, color, skill, lane, pitLap, slot] of grid) {
+    const you = { name: 'Você', color: 0xe8412f, lane: 2.6, pitLap: 3 };
+    [...RIVALS, null].forEach((style, slot) => {
+      const { name, color, lane, pitLap } = style ?? you;
       this.cars.push({
-        name, color, skill, lane, pitLap, isPlayer: slot === 3,
+        name, color, lane, pitLap, style, isPlayer: !style,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0,
+        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
       });
-    }
-    this.player = this.cars[3];
+    });
+    this.player = this.cars[RIVALS.length];
   }
 
   private rnd(): number {
@@ -187,13 +226,14 @@ export class Race {
     const t = this.track, s = t.wrap(c.dist), i = t.index(s), pitLane = PIT.lane * t.pitSide;
     const look = t.k[t.index(s + 25)];
     let target = c.lane + clamp(look * 260, -3, 3);
-    let vmax = t.ideal[t.index(s + c.v * 0.1)] * c.skill * (c.isPlayer ? 1 : this.pace);
+    const style = c.style, corner = style ? style.corner * PACE * this.pace * (1 + 0.02 * this.chase(c)) : 0.985;
+    let vmax = t.ideal[t.index(s + c.v * 0.1)] * corner;
+    vmax = Math.min(vmax, c.finish ? 40 : style ? 73 * (1 + 0.04 * this.chase(c)) : 69);
 
-    // Diferença de ritmo suave para manter a corrida disputada.
-    let top = 70 * c.skill;
-    if (!c.isPlayer) top *= 1 + clamp((this.player.dist - c.dist) / 4000, -0.01, 0.04);
-    if (c.finish) top = 40;
-    vmax = Math.min(vmax, top);
+    // Erro de pilotagem: abre a trajetória e tira o pé por um instante.
+    c.flaw = Math.max(0, c.flaw - h);
+    if (style && !c.flaw && c.v > 30 && this.rnd() < (h * style.flaws) / 60) c.flaw = 1.1;
+    if (c.flaw) { vmax *= 0.88; target -= Math.sign(look) * 4; }
 
     // Pit stop: na volta planejada, ou antes se faltar combustível.
     const lap = Math.floor(c.dist / t.length) + 1;
@@ -211,7 +251,7 @@ export class Race {
       const p = patches[n], ahead = t.wrap(p.from - s);
       if (ahead > 25 + c.v * 1.3 && (s < p.from || s > p.to)) continue;
       patchAhead = true;
-      if (p.x === 0 || target === pitLane || (n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) break;
+      if (p.x === 0 || target === pitLane || this.miss(c, n, lap, 6)) break;
       const lane = p.x - Math.sign(p.x) * (p.w + 1.9);
       target = p.x > 0 ? Math.min(target, lane) : Math.max(target, lane);
       break; // uma mancha de cada vez: a seguinte pode pedir o outro lado
@@ -223,7 +263,7 @@ export class Race {
       const o = holes[n], ahead = t.wrap(o.s - s);
       if (ahead > 15 + c.v * 1.1) continue;
       patchAhead = true;
-      if ((n * 3 + lap * 2 + this.cars.indexOf(c)) % 7 === 0) break;
+      if (this.miss(c, n, lap, 7)) break;
       const room = o.r + 1.5;
       if (Math.abs(o.x - target) < room) {
         target = o.x + (target >= o.x ? room : -room);
@@ -235,7 +275,7 @@ export class Race {
     // Pedras e paredes: vai com antecedência para a passagem livre mais perto. Folga maior do lado sólido.
     const next = t.gates.findIndex((g) => t.wrap(g.from - s) <= 30 + c.v * 2.4 || (s >= g.from && s <= g.to + CAR_LEN)), found = t.gates[next];
     // Dos balões, às vezes o piloto só desvia tarde demais.
-    const late = found?.kind === 'balloon' && (next * 3 + lap * 2 + this.cars.indexOf(c)) % 7 === 0, gate = late ? undefined : found;
+    const late = found?.kind === 'balloon' && this.miss(c, next, lap, 7), gate = late ? undefined : found;
     if (late) patchAhead = true;
     let lo = -5.4, hi = 5.4;
     if (gate) {
@@ -252,7 +292,7 @@ export class Race {
       const ahead = t.wrap(ghosts[n].s - s);
       if (ahead > 10 + c.v * 1.2) continue;
       patchAhead = true;
-      if ((n * 3 + lap * 2 + this.cars.indexOf(c)) % 6 === 0) break;
+      if (this.miss(c, n, lap, 6)) break;
       const g = ghostAt(ghosts[n], this.time + ahead / Math.max(10, c.v));
       if (Math.abs(g.x - target) < 3.4) {
         target = g.x - g.dir * 3.8;
@@ -261,32 +301,80 @@ export class Race {
       break;
     }
 
+    const free = !patchAhead && !gate && !wants && !c.finish && Math.abs(target) < ROAD_HALF;
+    if (style && free) target = this.duel(c, style, target, h);
+
     // Desvia de quem está logo à frente.
     if (Math.abs(target) < ROAD_HALF) {
       for (const o of this.cars) {
         const gap = o.dist - c.dist;
-        if (o === c || gap < 0 || gap > 8 + c.v * 0.5 || Math.abs(o.x - c.x) > 2.7 || o.v > c.v + 2) continue;
-        target = o.x + (o.x > 0 ? -3.6 : 3.6);
-        if (gap < 6.5 && Math.abs(o.x - c.x) < 2) vmax = Math.min(vmax, o.v);
+        if (o === c || gap < (c.raid > 0 ? 5 : 0) || gap > 8 + c.v * 0.5 || Math.abs(o.x - c.x) > 2.7 || o.v > c.v + 2) continue;
+        // Passa pelo lado livre: o que não tem outro carro e cabe na pista
+        const side = (d: number) => {
+          const x = o.x + d * 3.4;
+          let cost = Math.abs(x - c.x) + (x < lo || x > hi ? 20 : 0);
+          for (const q of this.cars) if (q !== c && q !== o && Math.abs(q.dist - o.dist) < 14 && Math.abs(q.x - x) < 2.4) cost += 10;
+          return cost;
+        };
+        const l = side(-1), r = side(1);
+        target = o.x + (l < r ? -3.4 : 3.4);
+        // Sem espaço dos dois lados, ou já colado: acompanha o ritmo do carro da frente
+        if ((gap < 7 && Math.abs(o.x - c.x) < 2.1) || (Math.min(l, r) >= 10 && gap < 14)) vmax = Math.min(vmax, o.v - (gap < 6 ? 1 : 0));
+      }
+      // Não fecha quem está ao lado, a não ser de propósito.
+      if (c.raid <= 0) for (const o of this.cars) {
+        if (o === c || Math.abs(o.dist - c.dist) > CAR_LEN + 1.5) continue;
+        if (o.x >= c.x) target = Math.min(target, o.x - 2.5); else target = Math.max(target, o.x + 2.5);
       }
       target = clamp(target, lo, hi);
     }
 
     // Compensa o empurrão da curva e corrige até o alvo.
-    const hold = (PUSH * t.k[i] * c.v * c.v) / STEER;
+    const hold = (PUSH * t.k[i] * c.v * c.v) / (STEER * this.grip(c));
     this.ai.steer = clamp(hold + (target - c.x) * 0.22, -1, 1);
     this.ai.gas = c.v < vmax;
     this.ai.brake = c.v > vmax + 2.5;
 
     const straight = t.ideal[t.index(s + 220)] > 78 && t.ideal[t.index(s + 90)] > 78;
-    if (straight && !wants && !patchAhead && !gate && c.v > 50 && this.rnd() < h * 0.22) this.useNitro(c);
+    const [from, rate] = style?.nitro ?? [1, 0.22];
+    if (straight && !wants && !patchAhead && !gate && c.v > 50 && lap >= from && this.rnd() < h * rate) this.useNitro(c);
     return this.ai;
+  }
+
+  /** Uma vez em cada `m`, o piloto não vê a tempo o obstáculo `n`. Muda de corrida para corrida, mas não durante a passagem. */
+  private miss(c: Car, n: number, lap: number, m: number): boolean {
+    const v = Math.sin(this.luck * 0.137 + n * 12.9898 + lap * 78.233 + this.cars.indexOf(c) * 37.719) * 43758.5453;
+    return v - Math.floor(v) < 1 / m;
+  }
+
+  /** De -0,8 (rival bem à frente da pessoa) a 1 (bem atrás): quem fica para trás aperta o ritmo. */
+  private chase(c: Car): number { return clamp((this.player.dist - c.dist) / 120, -0.8, 1); }
+
+  /** Aderência nas curvas: quem dirige pelo computador não corta a curva como a pessoa, então segura mais. */
+  private grip(c: Car): number { return c.style ? Math.max(1, (c.style.corner * PACE * 1.02) ** 2 * 0.9) : 1; }
+
+  /** Disputa com quem está perto: encostar em quem está ao lado e fechar a porta para quem vem atrás. */
+  private duel(c: Car, style: Style, target: number, h: number): number {
+    c.raid = c.raid > 0 ? Math.max(0, c.raid - h) || -6 : Math.min(0, c.raid + h);
+    for (const o of this.cars) {
+      const gap = o.dist - c.dist, dx = Math.abs(o.x - c.x);
+      if (o === c || o.finish || this.inPit(o)) continue;
+      if (Math.abs(gap) < 5 && dx < 5.5 && c.v > 25) {
+        if (!c.raid && this.rnd() < h * style.push * 0.8) c.raid = 1.1;
+        if (c.raid > 0) return clamp(o.x, -5.4, 5.4);
+      }
+      // Só acompanha até certo ponto, para sobrar um lado por onde passar
+      if (gap < -5 && gap > -26 && o.v > c.v - 2 && Math.abs(this.track.k[this.track.index(c.dist)]) < 1 / 150) target += (clamp(o.x, -3.6, 3.6) - target) * style.block;
+    }
+    if (c.raid > 0) c.raid = -2;
+    return target;
   }
 
   private move(c: Car, ctl: Controls, autoGear: boolean, h: number): void {
     const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist);
     c.bump = Math.max(0, c.bump - h);
     c.haunt = Math.max(0, c.haunt - h);
+    c.hit = Math.max(0, c.hit - h);
     c.hop = Math.max(0, c.hop - h);
     c.pop = Math.max(0, c.pop - h);
     const pit = this.inPit(c);
@@ -298,7 +386,8 @@ export class Race {
       c.fuel = Math.min(1, c.fuel + 0.2 * h);
       // Sai com o tanque cheio, ou antes se a pessoa apertar o acelerador de novo.
       const early = c.isPlayer && !this.demo && ctl.gas && !this.gasWas && c.fuel > 0.15;
-      if (c.fuel >= 1 || early) {
+      const enough = c.style?.thrifty && c.fuel > ((LAPS - c.dist / t.length) / TANK_LAPS) * 1.12 + 0.03;
+      if (c.fuel >= 1 || early || enough) {
         c.refuel = false;
         if (c.isPlayer) this.events.push('pitOut');
       }
@@ -332,7 +421,7 @@ export class Race {
     if (gas && (c.fuel > 0 || c.v < RESERVE_SPEED)) {
       const low = c.gear === 1 ? 1 : 0.3 + rpm;
       const curve = rpm < 0.7 ? Math.min(1, low) : rpm < 1 ? 1 - (rpm - 0.7) * 0.9 : Math.max(0, 0.73 - (rpm - 1) * 18);
-      a += GEAR_ACC[c.gear - 1] * curve * (c.isPlayer ? 1 : RIVAL_ENGINE * this.pace) * (1 - 0.6 * c.slip);
+      a += GEAR_ACC[c.gear - 1] * curve * (c.style ? c.style.engine * PACE * this.pace * (1 + 0.06 * this.chase(c)) : 1) * (1 - 0.6 * c.slip);
       if (nitro) a += Math.max(0, 13 * (1 - c.v / 90)) * (1 - 0.6 * c.slip);
     } else a -= 2.2;
     if (rpm > 1.05 && !nitro) a -= 7;
@@ -354,7 +443,7 @@ export class Race {
 
     c.steer += (clamp(ctl.steer, -1, 1) - c.steer) * Math.min(1, h * 9);
     const grip = Math.min(1, c.v / 16);
-    const want = c.steer * STEER * grip * (1 - (1 - feel.grip) * c.slip) - PUSH * k * c.v * c.v;
+    const want = c.steer * STEER * this.grip(c) * grip * (1 - (1 - feel.grip) * c.slip) - PUSH * k * c.v * c.v;
     if (c.slip > 0) {
       // A traseira balança e o carro continua escorregando para onde já ia.
       const sway = Math.sin(this.time * 3.4 + c.lane) * Math.min(1, c.v / 45);
@@ -458,6 +547,14 @@ export class Race {
     }
   }
 
+  /** Batida entre carros: perde parte da velocidade e o nitro, uma vez por toque. */
+  private slow(c: Car, keep: number): void {
+    if (c.hit > 0) return;
+    c.hit = HIT;
+    c.nitroT = 0;
+    if (c.v > 12) c.v = Math.max(12, c.v * keep);
+  }
+
   private collide(): void {
     const L = this.track.length;
     for (let i = 0; i < this.cars.length; i++) for (let j = i + 1; j < this.cars.length; j++) {
@@ -467,16 +564,22 @@ export class Race {
       const dx = b.x - a.x;
       const oy = CAR_LEN - Math.abs(gap), ox = CAR_WID - Math.abs(dx);
       if (oy <= 0 || ox <= 0) continue;
+      // No box e depois da chegada, encostar só separa os carros.
+      const calm = this.inPit(a) || this.inPit(b) || a.finish > 0 || b.finish > 0;
       if (ox < oy * 0.6) {
         const push = (ox / 2) * (dx >= 0 ? 1 : -1);
         a.x -= push; b.x += push;
+        // Lado a lado: os dois perdem velocidade
+        if (!calm) for (const c of [a, b]) this.slow(c, 0.88);
       } else {
         const front = gap >= 0 ? b : a, back = gap >= 0 ? a : b;
         back.dist -= oy;
         if (back.v > front.v) {
-          const mean = (back.v + front.v) / 2;
-          front.v = front.refuel ? 0 : Math.min(mean + 1.5, front.v + 6);
-          back.v = Math.max(0, mean - 2);
+          // Traseira: quem bate perde mais, e quanto mais forte, pior para os dois
+          const force = clamp((back.v - front.v) / 25, 0, 1), was = front.v;
+          if (!calm) this.slow(front, 0.95 - 0.1 * force);
+          if (!calm && back.hit <= 0) { back.v = Math.max(3, Math.min(back.v, was) * (0.88 - 0.2 * force)); back.hit = HIT; back.nitroT = 0; }
+          else back.v = Math.max(0, Math.min(back.v, front.v - 1));
         }
       }
       if ((a.isPlayer || b.isPlayer) && this.player.bump <= 0) {

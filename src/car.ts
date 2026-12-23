@@ -1,13 +1,13 @@
-// Carro esportivo inventado (Sabiá GT). Uma malha por carro, mais freio e chama do nitro.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Points, type ShaderMaterial } from 'three';
+// Carro esportivo inventado (Sabiá GT). Uma malha por carro; lanternas, faróis e poeira de todos saem juntos, para desenhar menos vezes.
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Points, type Scene, type ShaderMaterial } from 'three';
 import { Geo, gridNormals, mix } from './geo.ts';
 import { HOP, type Car } from './sim.ts';
 import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
 import { dustTrail } from './weather.ts';
 
 const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-const red = new MeshBasicMaterial({ color: 0xff2a1a });
-const tail = new MeshBasicMaterial({ color: 0xa81510 });
+const lamp = new MeshBasicMaterial();
+const RED = new Color(0xff2a1a), TAIL = new Color(0xa81510);
 const beam = new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: DoubleSide });
 let beamGeo: BufferGeometry | null = null;
 
@@ -113,21 +113,81 @@ function body(color: number, night: boolean, theme: Theme): BufferGeometry {
   return g.build();
 }
 
-export class CarView {
+/** Pistas em que cada carro muda de cor com a luz do lugar. */
+const OWN: Theme[] = ['mine', 'forest', 'park'];
+
+/** Todos os carros da corrida. */
+export class Fleet {
+  readonly views: CarView[];
+  private readonly lamps: InstancedMesh;
+  private readonly beams: InstancedMesh | null = null;
+  private readonly spray: InstancedMesh | null = null;
+  private readonly always: number;
+
+  constructor(cars: Car[], theme: Theme, scene: Scene) {
+    this.views = cars.map((c) => new CarView(c.color, theme));
+    for (const v of this.views) scene.add(v.root);
+    const batch = (geo: BufferGeometry, mat: MeshBasicMaterial) => {
+      const m = new InstancedMesh(geo, mat, cars.length);
+      m.instanceMatrix.setUsage(DynamicDrawUsage);
+      m.frustumCulled = false; // os carros se espalham pela pista
+      scene.add(m);
+      return m;
+    };
+    this.lamps = batch(brakeGeo!, lamp);
+    cars.forEach((_, i) => this.lamps.setColorAt(i, TAIL));
+    if (theme === 'city' || OWN.includes(theme)) {
+      this.beams = batch(beamGeo ??= headlights(), beam);
+      this.beams.renderOrder = 14;
+    }
+    const dirt = SPRAY[theme];
+    this.always = dirt?.always ?? 0;
+    if (dirt) {
+      if (!sprayGeo.has(theme)) sprayGeo.set(theme, spray(dirt.colors));
+      this.spray = batch(sprayGeo.get(theme)!, paint);
+    }
+  }
+
+  update(cars: Car[], track: Track, time: number): void {
+    let lamps = 0, spray = 0;
+    cars.forEach((car, i) => {
+      const { root } = this.views[i];
+      this.views[i].update(car, track, time);
+      root.updateMatrix();
+      // À noite as lanternas ficam sempre acesas e brilham mais na freada.
+      if (car.braking || this.beams) {
+        this.lamps.setColorAt(lamps, car.braking ? RED : TAIL);
+        this.lamps.setMatrixAt(lamps++, root.matrix);
+      }
+      this.beams?.setMatrixAt(i, root.matrix);
+      const lift = Math.max(this.always, car.slip);
+      if (this.spray && lift > 0.15 && car.v > 6) {
+        const k = lift * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
+        this.spray.setMatrixAt(spray++, size.makeScale(1, k, 0.75 + 0.35 * k).premultiply(root.matrix));
+      }
+    });
+    this.lamps.count = lamps;
+    this.lamps.visible = lamps > 0;
+    this.lamps.instanceMatrix.needsUpdate = this.lamps.instanceColor!.needsUpdate = true;
+    if (this.beams) this.beams.instanceMatrix.needsUpdate = true;
+    if (this.spray) {
+      this.spray.count = spray;
+      this.spray.visible = spray > 0;
+      this.spray.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+const size = new Matrix4();
+
+class CarView {
   readonly root = new Group();
-  private readonly brake: Mesh;
   private readonly flame: Mesh;
-  private readonly spray: Mesh | null = null;
-  private readonly always: number = 0;
   private readonly trail: Points | null = null;
   private readonly skin: MeshBasicMaterial | null;
   private yaw = 0;
 
-  private readonly night: boolean;
-
-  constructor(color: number, theme: Theme = 'coast') {
-    const own = theme === 'mine' || theme === 'forest' || theme === 'park', night = theme === 'city' || own, dirt = SPRAY[theme];
-    this.night = night;
+  constructor(color: number, theme: Theme) {
+    const own = OWN.includes(theme);
     if (!brakeGeo) {
       const g = new Geo().place(0, 0, 0);
       for (const s of [-1, 1]) g.box(s * 0.62, 0.55, -2.25, 0.6, 0.2, 0.05, 0xffffff, { lit: false });
@@ -138,22 +198,10 @@ export class CarView {
       }
       flameGeo = g.build();
     }
-    this.brake = new Mesh(brakeGeo, red);
     this.flame = new Mesh(flameGeo!, paint);
     // Nas pistas escuras cada carro tem a sua luz, que muda ao passar pelas luminárias.
     this.skin = own ? paint.clone() : null;
-    this.root.add(new Mesh(body(color, night, theme), this.skin ?? paint), this.brake, this.flame);
-    if (night) {
-      const light = new Mesh(beamGeo ??= headlights(), beam);
-      light.renderOrder = 14;
-      this.root.add(light);
-    }
-    if (dirt) {
-      if (!sprayGeo.has(theme)) sprayGeo.set(theme, spray(dirt.colors));
-      this.spray = new Mesh(sprayGeo.get(theme)!, paint);
-      this.always = dirt.always ?? 0;
-      this.root.add(this.spray);
-    }
+    this.root.add(new Mesh(body(color, own || theme === 'city', theme), this.skin ?? paint), this.flame);
     if (theme === 'west') this.root.add((this.trail = dustTrail(0xcfa878)));
     this.root.rotation.order = 'YXZ';
     this.root.renderOrder = 0;
@@ -170,15 +218,6 @@ export class CarView {
     r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw - car.skid, car.steer * 0.035 + shake * 0.4);
     // Buraco: a frente afunda, depois o carro pula
     if (car.hop > 0) { const u = 1 - car.hop / HOP, k = Math.min(1, car.v / 25) * (1 - u); r.position.y += Math.max(-0.1, 0.42 * Math.sin(u * 7 - 0.7)) * k; r.rotation.x += 0.13 * Math.sin(u * 9 + 3.4) * k; }
-    // À noite as lanternas ficam sempre acesas e brilham mais na freada.
-    this.brake.visible = car.braking || this.night;
-    this.brake.material = car.braking ? red : tail;
-    if (this.spray) {
-      const lift = Math.max(this.always, car.slip);
-      this.spray.visible = lift > 0.15 && car.v > 6;
-      const k = lift * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
-      this.spray.scale.set(1, k, 0.75 + 0.35 * k);
-    }
     if (this.trail) {
       const u = (this.trail.material as ShaderMaterial).uniforms;
       this.trail.visible = car.v > 5;

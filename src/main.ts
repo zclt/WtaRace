@@ -1,9 +1,9 @@
 import { ColorManagement, InstancedMesh, LinearSRGBColorSpace, LineSegments, Material, Mesh, PerspectiveCamera, Points, Scene, Texture, WebGLRenderer } from 'three';
 import { Championship } from './championship.ts';
 import { Sound } from './audio.ts';
-import { CarView } from './car.ts';
+import { Fleet } from './car.ts';
 import { Hud } from './hud.ts';
-import { trackCards, trackInfo } from './menu.ts';
+import { rivalList, trackCards, trackInfo } from './menu.ts';
 import { HOP, Race } from './sim.ts';
 import { City } from './city.ts';
 import { Desert } from './desert.ts';
@@ -39,13 +39,11 @@ let mode: Mode = 'menu';
 let autoGear = true;
 
 // ---------- Pistas: só uma fica montada, para não acumular memória ----------
-interface Stage { track: Track; scene: Scene; world: World; views: CarView[]; }
+interface Stage { track: Track; scene: Scene; world: World; fleet: Fleet; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
   const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island }[def.theme](scene, track);
-  const views = new Race(track).cars.map((c) => new CarView(c.color, def.theme));
-  views.forEach((v) => scene.add(v.root));
-  return { track, scene, world, views };
+  return { track, scene, world, fleet: new Fleet(new Race(track).cars, def.theme, scene) };
 }
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
 function discard(old: Scene): void {
@@ -61,7 +59,7 @@ function discard(old: Scene): void {
 }
 const load = (key: string): string => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
 const save = (key: string, v: string): void => { try { localStorage.setItem(key, v); } catch { /* sem armazenamento */ } };
-let { track, scene, world, views } = stageFor(TRACKS.find((d) => d.id === load('wtarace.track')) ?? TRACKS[0]);
+let { track, scene, world, fleet } = stageFor(TRACKS.find((d) => d.id === load('wtarace.track')) ?? TRACKS[0]);
 let race = new Race(track);
 const names = race.cars.map((c) => c.name);
 
@@ -127,7 +125,7 @@ function setMode(m: Mode): void {
   first?.focus({ preventScroll: touching() });
 }
 function newRace(demo: boolean): void {
-  race = new Race(track);
+  race = new Race(track, 1 + Math.floor(Math.random() * 1e6));
   race.demo = demo;
   race.autoGear = demo || autoGear;
   if (demo) race.time = -0.01;
@@ -192,7 +190,7 @@ function showTrack(): void {
 function setTrack(def: TrackDef, remember = true): void {
   if (def === track.def) return;
   discard(scene);
-  ({ track, scene, world, views } = stageFor(def));
+  ({ track, scene, world, fleet } = stageFor(def));
   if (remember) save('wtarace.track', def.id);
   // Pista nova, medição nova: a qualidade volta a se ajustar.
   ceiling = LEVELS.length - 1; patience = 4;
@@ -217,6 +215,7 @@ $('restart').onclick = startRace;
 $('resume').onclick = () => { sound.start(); fullscreen(); setMode('race'); };
 $('quit').onclick = toMenu;
 $('back').onclick = () => { if (cupMode && champ.done) showChampion(); else toMenu(); };
+rivalList();
 trackCards((d) => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); });
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
@@ -365,10 +364,8 @@ function frame(now: number): void {
   if (mode === 'menu' && race.player.finish) newRace(true);
   if (mode === 'race' && finishedAt && race.time > finishedAt + 4) showResults();
 
-  race.cars.forEach((c, i) => {
-    views[i].update(c, track, clockNow);
-    if (world.shade) views[i].tint(world.shade(c.dist, c.x));
-  });
+  fleet.update(race.cars, track, clockNow);
+  if (world.shade) for (const [i, c] of race.cars.entries()) fleet.views[i].tint(world.shade(c.dist, c.x));
   follow(dt);
   if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
   if (world.bang) { world.bang = false; if (mode === 'race') sound.firework(); }

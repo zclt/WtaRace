@@ -1,6 +1,7 @@
 // Menu principal: cartões das pistas e resumo da pista escolhida. Tudo parado, para não pesar sobre a cena 3D.
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { clock } from './hud.ts';
+import { clock, hex } from './hud.ts';
+import { RIVALS } from './sim.ts';
 import { TRACKS, type Track, type TrackDef } from './track.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -33,6 +34,16 @@ export function trackCards(pick: (def: TrackDef) => void): void {
     card.append(num, svg, name);
     card.onclick = () => pick(def);
     return card;
+  }));
+}
+
+/** Os rivais, cada um com a cor do carro e a personalidade. */
+export function rivalList(): void {
+  $('rivals').replaceChildren('Rivais: ', ...RIVALS.map(({ name, label, color }) => {
+    const e = document.createElement('span');
+    e.textContent = `${name}, ${label}`;
+    e.style.setProperty('--car', hex(color));
+    return e;
   }));
 }
 

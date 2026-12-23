@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DESERT, FOREST, ghostAt, MINE, PARK, PIT, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
-import { LAPS, Race, REFILL } from '../src/sim.ts';
+import { LAPS, NITROS, Race, REFILL, RIVALS } from '../src/sim.ts';
 
 const track = new Track();
 const run = (r: Race, until: () => boolean, dt = 1 / 30, max = 600) => {
@@ -80,7 +80,7 @@ test('neve: tira velocidade, demora a obedecer ao volante e some no asfalto', ()
   const serra = new Track(SNOW), patch = SNOW.patches!.find((p) => p.x === 0)!;
   const cross = (def: typeof SNOW, steer: number) => {
     const r = new Race(new Track(def)), p = r.player;
-    r.cars.splice(0, 3); r.update(4);
+    r.cars.splice(0, RIVALS.length); r.update(4);
     p.dist = patch.from - 5; p.x = 0; p.v = 50; p.gear = 4; p.vx = 0; p.steer = 0;
     r.controls.gas = true; r.controls.steer = steer;
     let skid = 0, early = 0;
@@ -110,7 +110,7 @@ for (const def of TRACKS) test(def.name + ': a pessoa abastece no lado do box, e
   assert.equal(side, def === SNOW ? -1 : 1);
   for (const x of [11, -11]) {
     const r = new Race(new Track(def)), p = r.player;
-    r.cars.splice(0, 3); r.update(4);
+    r.cars.splice(0, RIVALS.length); r.update(4);
     p.dist = PIT.start + 5; p.x = x; p.v = 15; p.fuel = 0.3; r.controls.gas = true;
     let stopped = false;
     for (let i = 0; i < 900; i++) { if (!p.refuel) p.x = x; r.update(1 / 60); stopped ||= p.refuel; }
@@ -123,7 +123,7 @@ for (const rock of MINE.rocks!) for (const x of [rock.side * 5, -rock.side * 3.8
   const blocked = x * rock.side > 0;
   test(`pedras em ${rock.from} m: ${blocked ? 'param o carro, que escorrega para o lado livre e segue' : 'a metade livre passa sem perder velocidade'}`, () => {
     const r = new Race(rockTrack), p = r.player;
-    r.cars.splice(0, 3); r.update(4);
+    r.cars.splice(0, RIVALS.length); r.update(4);
     p.dist = rock.from - 30; p.x = x; p.v = 50; p.gear = 4; r.controls.gas = true;
     let slowest = 99, time = 0;
     while (p.dist < rock.to + 10 && time < 15) {
@@ -164,7 +164,7 @@ test('mina: há trechos com e sem luminárias, e as pedras ficam longe da largad
 const ruins = new Track(RUINS);
 const alone = (dist: number, x: number, v: number) => {
   const r = new Race(ruins), p = r.player;
-  r.cars.splice(0, 3); r.update(4);
+  r.cars.splice(0, RIVALS.length); r.update(4);
   Object.assign(p, { dist, x, v, gear: 4, vx: 0, steer: 0 });
   r.controls.gas = true; r.events.length = 0;
   return r;
@@ -227,7 +227,7 @@ test('terra devastada: os rivais passam por todos os obstáculos sem bater e des
     });
     return r.cars.every((c) => c.finish > 0);
   });
-  const total = 4 * LAPS * RUINS.holes!.length;
+  const total = r.cars.length * LAPS * RUINS.holes!.length;
   console.log(`${holes} buracos em ${total} passagens`);
   assert.equal(hits, 0);
   assert.ok(holes > 0 && holes < total * 0.35);
@@ -235,7 +235,7 @@ test('terra devastada: os rivais passam por todos os obstáculos sem bater e des
 
 const crossing = (def: typeof SNOW, from: number, x: number, seconds = 1.6) => {
   const r = new Race(new Track(def)), p = r.player;
-  r.cars.splice(0, 3); r.update(4);
+  r.cars.splice(0, RIVALS.length); r.update(4);
   Object.assign(p, { dist: from - 5, x, v: 60, gear: 5, vx: 0, steer: 0 });
   r.controls.gas = true;
   let skid = 0;
@@ -273,7 +273,7 @@ test('deserto: 3 areias de meia pista, 1 de pista toda e reta para a velocidade 
 test('fantasma: bater tira velocidade sem parar o carro; passar longe não muda nada', () => {
   const pass = (hit: boolean) => {
     const r = new Race(new Track(FOREST)), p = r.player, g = FOREST.ghosts![0];
-    r.cars.splice(0, 3); r.update(4);
+    r.cars.splice(0, RIVALS.length); r.update(4);
     while (Math.abs(ghostAt(g, r.time).x) > 0.3) r.update(1 / 60);
     Object.assign(p, { dist: g.s - 3, x: hit ? 0 : 6.5, v: 50, gear: 4 });
     r.events.length = 0;
@@ -293,7 +293,7 @@ test('floresta: fantasmas no meio da volta, longe do túnel, e os rivais desviam
   let hits = 0;
   const was = r.cars.map(() => 0);
   run(r, () => { r.cars.forEach((c, i) => { if (c.haunt > was[i]) hits++; was[i] = c.haunt; }); return r.cars.every((c) => c.finish > 0); });
-  console.log(`${hits} batidas em ${4 * 4 * FOREST.ghosts!.length} passagens`);
+  console.log(`${hits} batidas em ${r.cars.length * LAPS * FOREST.ghosts!.length} passagens`);
   assert.ok(hits > 0 && hits < 30);
 });
 
@@ -315,7 +315,7 @@ test('parque: balões nas retas, longe da largada, do box e da pipoca, com passa
 });
 
 test('balão: estoura uma vez, tira velocidade sem parar o carro, e volta depois', () => {
-  const start = () => { const r = new Race(park); r.cars.splice(0, 3); r.update(4); r.events.length = 0; r.controls.gas = true; return r; };
+  const start = () => { const r = new Race(park); r.cars.splice(0, RIVALS.length); r.update(4); r.events.length = 0; r.controls.gas = true; return r; };
   const pass = (r: Race, s: number, x: number) => {
     Object.assign(r.player, { dist: s - 12, x, v: 50, gear: 4, vx: 0, steer: 0, pop: 0 });
     r.events.length = 0;
@@ -351,7 +351,60 @@ test('parque: os rivais desviam da maioria dos balões, e o resultado antecipado
   const before = JSON.stringify(r.popped);
   r.outcome();
   assert.equal(JSON.stringify(r.popped), before);
-  const total = 4 * LAPS * park.gates.length;
+  const total = r.cars.length * LAPS * park.gates.length;
   console.log(`${hits} batidas em ${total} passagens`);
   assert.ok(hits > 0 && hits < total * 0.25);
+});
+
+test('rivais: 5, com nomes, cores e personalidades diferentes, e a pessoa larga em 6º', () => {
+  const r = new Race(track);
+  assert.equal(r.cars.length, 6);
+  for (const key of ['name', 'color', 'label'] as const) assert.equal(new Set(RIVALS.map((s) => s[key])).size, 5);
+  assert.equal(r.position(r.player), 6);
+});
+
+/** Dois carros sozinhos em uma reta: a pessoa e um rival. */
+const pair = (gap: number, dx: number, v: number, vRival: number) => {
+  const r = new Race(track), p = r.player, o = r.cars[0];
+  r.cars.splice(1, RIVALS.length - 1); r.update(4);
+  Object.assign(p, { dist: 400, x: 0, v, gear: 4, vx: 0, steer: 0 });
+  Object.assign(o, { dist: 400 + gap, x: dx, v: vRival, gear: 4, vx: 0, steer: 0 });
+  r.events.length = 0;
+  r.update(1 / 60);
+  return { r, p, o };
+};
+
+test('batida entre carros: os dois perdem velocidade; por trás, quem bate perde mais', () => {
+  const far = pair(30, 5, 50, 50), side = pair(0, 1.7, 50, 50), rear = pair(4, 0, 55, 40), light = pair(4, 0, 42, 40);
+  assert.ok(far.p.v > 49 && !far.r.events.includes('bump'));
+  assert.ok(side.p.v < 46 && side.o.v < 46 && side.p.v > 35, `lado: ${side.p.v} e ${side.o.v}`);
+  assert.ok(side.r.events.includes('bump'));
+  assert.ok(rear.o.v < 39 && rear.p.v < rear.o.v && rear.p.v > 20, `trás: ${rear.p.v} e ${rear.o.v}`);
+  assert.ok(light.p.v > rear.p.v, 'batida leve deveria tirar menos');
+  const once = side.p.v;
+  side.p.x = 0; side.o.x = 1.7; side.o.dist = side.p.dist; side.r.update(1 / 60);
+  assert.ok(side.p.v > once * 0.95, 'o mesmo toque não pode tirar velocidade duas vezes');
+});
+
+test('personalidades: o agressivo bate mais que a técnica, e o estrategista guarda o nitro e abastece menos', () => {
+  const near = (i: number) => {
+    let hits = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const r = new Race(track, seed * 991), p = r.player, o = r.cars[i];
+      r.cars.splice(0, RIVALS.length, o); r.update(4);
+      Object.assign(p, { dist: 300, v: 50 }); Object.assign(o, { dist: 300, x: 3.5, v: 50, gear: 4 });
+      let was = 0;
+      for (let n = 0; n < 180; n++) { p.x = -0.5; p.v = o.v; p.dist = o.dist; r.update(1 / 60); if (p.hit > was) hits++; was = p.hit; }
+    }
+    return hits;
+  };
+  const clean = near(0), rough = near(1);
+  console.log(`batidas lado a lado: técnica ${clean}, agressivo ${rough}`);
+  assert.ok(clean <= 1 && rough >= 6);
+  const r = new Race(track); r.demo = true;
+  const stop = r.cars.map(() => 0), nando = 2;
+  let early = 0;
+  run(r, () => { r.cars.forEach((c, i) => { if (c.refuel) stop[i]++; }); if (r.cars[nando].lapsDone < 2) early = NITROS - r.cars[nando].nitros; return r.cars.every((c) => c.finish > 0); });
+  assert.equal(early, 0);
+  assert.ok(stop[nando] < stop[0] * 0.7, 'quem para na mesma volta e enche o tanque deveria demorar mais');
 });

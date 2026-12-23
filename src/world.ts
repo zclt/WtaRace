@@ -367,7 +367,7 @@ export abstract class World {
         (i + j) & 1 ? 0xffffff : 0x1c1e26, [0, -900, 0]);
     }
     // Vagas do grid
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       const s = this.track.length - 8 - i * 9 + 2.6, x = i % 2 ? 3 : -3;
       g.quad(this.point(s, x - 1.3, 0.04), this.point(s, x + 1.3, 0.04), this.point(s + 0.3, x + 1.3, 0.04), this.point(s + 0.3, x - 1.3, 0.04),
         0xffffff, [0, -900, 0]);
