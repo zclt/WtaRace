@@ -38,6 +38,11 @@ export class Sound {
     n.start();
   }
 
+  /** Silencia enquanto o jogo está em segundo plano. */
+  sleep(on: boolean): void {
+    if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume());
+  }
+
   toggle(): void {
     this.muted = !this.muted;
     if (this.ctx) this.master.gain.value = this.muted ? 0 : 0.5;

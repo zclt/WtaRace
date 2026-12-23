@@ -12,6 +12,7 @@ import { Mine } from './mine.ts';
 import { Rain } from './rain.ts';
 import { Smoother } from './smooth.ts';
 import { Snow } from './snow.ts';
+import { fullscreen, HANDHELD, Touch, touching } from './touch.ts';
 import { newSample, shoulderDrop, Track, TRACKS, type TrackDef } from './track.ts';
 import { West } from './west.ts';
 import { Coast, type World } from './world.ts';
@@ -67,15 +68,24 @@ const saveCup = () => save('wtarace.cup', champ.save());
 // ---------- Qualidade adaptável: muda só a resolução interna. O nível 0 também desliga a suavização dos contornos ----------
 const LEVELS = [0.5, 0.5, 0.6, 0.75, 0.9, 1];
 let level = 2, ceiling = LEVELS.length - 1, floor = 0, slow = 0, patience = 4, frames = 0, spent = 0, good = 0, fps = 0, before = 0;
+// Telas de celular têm pontos bem menores: ali a escala parte de até 2 pontos por pixel da página.
+const DENSITY = HANDHELD ? Math.min(2, devicePixelRatio) : 1;
+let viewW = 0, viewH = 0;
 function resize(): void {
-  const w = innerWidth, h = innerHeight, r = LEVELS[level];
+  const w = viewW = innerWidth, h = viewH = innerHeight, r = LEVELS[level] * DENSITY;
   const W = Math.max(1, Math.round(w * r)), H = Math.max(1, Math.round(h * r));
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   smoother.resize(W, H);
   smoother.on = level > 0;
   camera.aspect = w / Math.max(1, h);
+  camera.fov = lens(62);
   camera.updateProjectionMatrix();
+  if (mode === 'paused') smoother.render(scene, camera);
+}
+/** Com a tela em pé, abre o ângulo para a pista caber na largura. */
+function lens(fov: number): number {
+  return camera.aspect >= 1 ? fov : Math.min(88, 2 * Math.atan(Math.tan(fov * Math.PI / 360) / camera.aspect) * 180 / Math.PI);
 }
 function quality(dt: number): void {
   frames++; spent += dt;
@@ -106,8 +116,10 @@ function setMode(m: Mode): void {
   hud.show('pause', m === 'paused');
   hud.show('results', m === 'results');
   hud.show('champion', m === 'champion');
+  hud.show('touch', m === 'race');
+  if (m !== 'race') touch.clear();
   const first = document.querySelector<HTMLElement>('.screen:not([hidden]) .primary');
-  first?.focus();
+  first?.focus({ preventScroll: touching() });
 }
 function newRace(demo: boolean): void {
   race = new Race(track);
@@ -119,6 +131,7 @@ function newRace(demo: boolean): void {
 }
 function startRace(): void {
   sound.start();
+  fullscreen();
   newRace(false);
   hud.message(cupMode ? `Corrida ${champ.round} de ${TRACKS.length}` : 'Prepare-se!', 0.6, clockNow);
   setMode('race');
@@ -137,6 +150,7 @@ function loading(work: () => void): void {
 /** Vai para a pista da vez do campeonato e larga. */
 function startRound(): void {
   sound.start();
+  fullscreen();
   if (champ.track === track.def) startRace();
   else loading(() => { setTrack(champ.track, false); startRace(); });
 }
@@ -168,6 +182,7 @@ function showTrack(): void {
     hud.cup('cup', champ, race.cars);
   }
   for (const d of TRACKS) $('track-' + d.id).setAttribute('aria-pressed', String(d === track.def));
+  document.body.classList.toggle('cupmode', cupMode);
 }
 function setTrack(def: TrackDef, remember = true): void {
   if (def === track.def) return;
@@ -184,6 +199,7 @@ function setGearMode(auto: boolean): void {
   autoGear = auto;
   $('gearAuto').setAttribute('aria-pressed', String(auto));
   $('gearManual').setAttribute('aria-pressed', String(!auto));
+  document.body.classList.toggle('manual', !auto);
 }
 $('play').onclick = () => (cupMode ? startRound() : startRace());
 $('fresh').onclick = newCup;
@@ -193,34 +209,43 @@ $('again').onclick = () => { if (!cupMode) startRace(); else if (champ.done) sho
 $('chAgain').onclick = newCup;
 $('chMenu').onclick = toMenu;
 $('restart').onclick = startRace;
-$('resume').onclick = () => setMode('race');
+$('resume').onclick = () => { sound.start(); fullscreen(); setMode('race'); };
 $('quit').onclick = toMenu;
 $('back').onclick = () => { if (cupMode && champ.done) showChampion(); else toMenu(); };
 trackCards((d) => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); });
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
 
-// ---------- Teclado ----------
+// ---------- Teclado e toque ----------
 const keys = new Set<string>();
 addEventListener('keydown', (e) => {
   const game = mode === 'race';
   if (game && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === 'KeyM') sound.toggle();
-  if (e.code === 'KeyF') $('fps').hidden = !$('fps').hidden;
-  if (e.code === 'KeyP' || e.code === 'Escape') {
+  press(e.code);
+});
+function press(code: string): void {
+  const game = mode === 'race';
+  if (code === 'KeyM') { sound.toggle(); $('mute').classList.toggle('off', sound.muted); }
+  if (code === 'KeyF') $('fps').hidden = !$('fps').hidden;
+  if (code === 'KeyP' || code === 'Escape') {
     if (game) setMode('paused');
     else if (mode === 'paused') setMode('race');
   }
   if (!game) return;
-  if (e.code === 'Space') race.useNitro();
-  if (e.code === 'KeyE') race.shift(1);
-  if (e.code === 'KeyQ') race.shift(-1);
-});
+  if (code === 'Space') race.useNitro();
+  if (code === 'KeyE') race.shift(1);
+  if (code === 'KeyQ') race.shift(-1);
+}
+const touch = new Touch(press);
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); if (mode === 'race' && !race.demo) setMode('paused'); });
-const down = (...k: string[]) => k.some((c) => keys.has(c));
+function away(): void { keys.clear(); touch.clear(); if (mode === 'race' && !race.demo) setMode('paused'); }
+addEventListener('blur', away);
+// No celular, trocar de aplicativo ou sair da tela cheia (gesto de voltar) também pausa.
+document.addEventListener('visibilitychange', () => { sound.sleep(document.hidden); if (document.hidden) away(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && touching()) away(); });
+const down = (...k: string[]) => k.some((c) => keys.has(c) || touch.has(c));
 
 function readKeys(): void {
   const c = race.controls;
@@ -306,7 +331,7 @@ function follow(dt: number): void {
   // Na serra a câmera não acompanha toda a inclinação: a ladeira aparece mais.
   const level = track.def.theme === 'snow' ? (b.y - a.y) * 0.35 : 0;
   camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1 - level, b.z + (b.tx / hb) * x);
-  const fov = 60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0);
+  const fov = lens(60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0));
   if (Math.abs(fov - camera.fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 4);
     camera.updateProjectionMatrix();
@@ -346,6 +371,8 @@ function frame(now: number): void {
 function hudTick(dt: number): void {
   if ((hudT += dt) < 0.125) return;
   hudT = 0;
+  // Ao girar o celular, o aviso pode chegar antes do tamanho novo.
+  if (innerWidth !== viewW || innerHeight !== viewH) resize();
   if (mode === 'race' || mode === 'paused') hud.update(race, clockNow);
   if (mode === 'results' && !cupMode) hud.standings(race.ranking(), race.player);
   if (!$('fps').hidden) {
