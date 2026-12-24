@@ -29,6 +29,8 @@ Há dois modos, escolhidos no menu:
   depois de cada corrida. No empate, vale quem tem mais vitórias, depois mais segundos lugares e assim por diante e,
   por fim, a corrida mais recente. O progresso fica guardado entre as corridas.
 
+Na chegada, o 1º lugar ganha fogos de artifício, o 2º, confete e o 3º, serpentina. Do 4º em diante, só um "É, tá bom".
+
 ## Jogar
 
 No navegador, abra https://zclt.github.io/WtaRace/. Para jogar sem internet, abra `dist/index.html` com dois cliques: é um
@@ -162,6 +164,7 @@ ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Cod
 | `src/rastro.ts` | Cenário da serra catarinense: campos, mirante, paredões, cachoeiras, rio, vila e túnel |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
+| `src/party.ts` | Festa da chegada: fogos, confete e serpentina |
 | `src/smooth.ts` | Suavização dos contornos |
 | `src/car.ts` | Modelo do carro |
 | `src/menu.ts` | Cartões e resumo das pistas no menu |

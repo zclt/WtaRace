@@ -15,6 +15,7 @@ import { Jungle } from './jungle.ts';
 import { Mine } from './mine.ts';
 import { Ocean } from './ocean.ts';
 import { Park } from './park.ts';
+import { Party } from './party.ts';
 import { Rain } from './rain.ts';
 import { Rastro } from './rastro.ts';
 import { Ruins } from './ruins.ts';
@@ -36,6 +37,7 @@ const smoother = new Smoother(renderer);
 
 const camera = new PerspectiveCamera(62, 1, 0.5, 700);
 const hud = new Hud();
+const party = new Party();
 const sound = new Sound();
 
 type Mode = 'menu' | 'race' | 'paused' | 'results' | 'champion';
@@ -135,6 +137,8 @@ function newRace(demo: boolean): void {
   if (demo) race.time = -0.01;
   camX = race.player.x;
   finishedAt = 0;
+  party.stop();
+  hud.finale(0);
 }
 function startRace(): void {
   sound.start();
@@ -283,12 +287,21 @@ function handleEvents(): void {
       case 'shift': sound.tone(300, 0.05); break;
       case 'finish':
         finishedAt = race.time;
-        hud.message('Chegada!', 3, clockNow);
-        sound.tune(race.position(race.player) === 1 ? [523, 659, 784, 1047, 784, 1047] : [523, 494, 440, 392], 0.16);
+        celebrate(race.position(race.player));
         break;
     }
   }
   race.events.length = 0;
+}
+
+/** Chegada: fogos para o 1º, confete para o 2º, serpentina para o 3º e, para os demais, só a mensagem. */
+function celebrate(place: number): void {
+  hud.finale(place);
+  party.start(place, scene, clockNow);
+  if (place === 1) sound.tune([523, 659, 784, 1047, 784, 1047, 1319], 0.16);
+  else if (place === 2) sound.tune([523, 659, 784, 1047], 0.16);
+  else if (place === 3) sound.tune([523, 659, 784], 0.16);
+  else [392, 370, 349].forEach((hz, i) => sound.tone(hz, i < 2 ? 0.3 : 0.9, i * 0.34, 'triangle', i < 2 ? hz : hz * 0.88));
 }
 
 function showResults(): void {
@@ -366,11 +379,13 @@ function frame(now: number): void {
   race.update(dt);
   handleEvents();
   if (mode === 'menu' && race.player.finish) newRace(true);
-  if (mode === 'race' && finishedAt && race.time > finishedAt + 4) showResults();
+  if (mode === 'race' && finishedAt && race.time > finishedAt + 5.5) showResults();
 
   fleet.update(race.cars, track, clockNow);
   if (world.shade) for (const [i, c] of race.cars.entries()) fleet.views[i].tint(world.shade(c.dist, c.x));
   follow(dt);
+  party.update(clockNow, dt, camera);
+  if (party.bang) { party.bang = false; sound.firework(); }
   if (world.thunder) { world.thunder = false; if (mode === 'race') sound.thunder(); }
   if (world.bang) { world.bang = false; if (mode === 'race') sound.firework(); }
   if (world.chirp) { world.chirp = false; if (mode === 'race') sound.bird(); }
