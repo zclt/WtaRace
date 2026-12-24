@@ -36,6 +36,17 @@
       <b id="mute" data-key="KeyM" role="button" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 8q3 4 0 8M18.5 5.5q5 6.5 0 13"/></svg></b>
       <b data-key="KeyP" role="button" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></b>
     </div>
+    <div class="thumb">
+      <div class="shift">
+        <b data-key="KeyQ" role="button" aria-label="Descer marcha">−</b>
+        <b data-key="KeyE" role="button" aria-label="Subir marcha">+</b>
+      </div>
+      <b class="boost" data-key="Space" role="button">Nitro</b>
+      <div id="stick" role="application" aria-label="Direcional: frente acelera, trás freia, lados viram">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path class="up" d="M50 6l8 10H42z"/><path class="dn" d="M50 94l8-10H42z"/><path d="M6 50l10-8v16zM94 50l-10-8v16z"/></svg>
+        <i id="knob"></i>
+      </div>
+    </div>
     <div class="wheel">
       <b data-key="ArrowLeft" role="button" aria-label="Virar à esquerda"><svg viewBox="0 0 24 24"><path d="M16 4v16L5 12z"/></svg></b>
       <b data-key="ArrowRight" role="button" aria-label="Virar à direita"><svg viewBox="0 0 24 24"><path d="M8 4v16l11-8z"/></svg></b>
@@ -58,6 +69,11 @@
     <div class="switch" role="group" aria-label="Modo">
       <button id="modeSingle" aria-pressed="true">Corrida</button>
       <button id="modeCup" aria-pressed="false">Campeonato</button>
+    </div>
+    <div class="switch" id="touchMode" role="group" aria-labelledby="touchLabel">
+      <span id="touchLabel">Toque</span>
+      <button id="touchStick" aria-pressed="true">Uma mão</button>
+      <button id="touchButtons" aria-pressed="false">Duas mãos</button>
     </div>
     <div class="switch" role="group" aria-labelledby="gearLabel">
       <span id="gearLabel">Câmbio</span>
