@@ -22,7 +22,7 @@ jogo e, principalmente, como **criar uma pista nova**.
 ```sh
 node --test --test-name-pattern="corrida completa" tests/race.test.ts
 node --test --test-name-pattern="abastecem ao mesmo|mureta" tests/race.test.ts
-node --test --test-skip-pattern="corrida completa|abastecem ao mesmo|mureta" tests/track.test.ts tests/race.test.ts tests/championship.test.ts
+node --test --test-skip-pattern="corrida completa|abastecem ao mesmo|mureta" tests/track.test.ts tests/race.test.ts tests/championship.test.ts tests/stick.test.ts
 ```
 
 ## Como o jogo é montado

@@ -48,9 +48,14 @@ arquivo único, sem servidor. Se a pasta `dist` não existir, rode `npm install`
 
 ### No celular
 
-Abra https://zclt.github.io/WtaRace/ no navegador do celular. Os botões de virar, acelerar, frear, nitro, som e pausa
-aparecem na tela (e os de marcha, no câmbio manual). Funciona em pé, mas é melhor com o celular deitado. No Android a
-corrida abre em tela cheia. No iPhone, para jogar em tela cheia, use Compartilhar > Adicionar à Tela de Início.
+Abra https://zclt.github.io/WtaRace/ no navegador do celular. No menu, a opção Toque escolhe os controles:
+
+- **Uma mão** (padrão): um direcional circular no canto direito. Para a frente acelera, para trás freia, para os lados
+  vira, e as direções se combinam. Quanto mais para o lado, mais o carro vira. O nitro e as marchas ficam ao lado dele,
+  ao alcance do mesmo polegar.
+- **Duas mãos**: botões de virar à esquerda e de acelerar, frear e nitro à direita.
+
+Som e pausa ficam no alto. Funciona em pé, mas é melhor com o celular deitado. No Android a corrida abre em tela cheia. No iPhone, para jogar em tela cheia, use Compartilhar > Adicionar à Tela de Início.
 Trocar de aplicativo pausa a corrida.
 
 ### Rivais
@@ -169,5 +174,5 @@ ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Cod
 | `src/car.ts` | Modelo do carro |
 | `src/menu.ts` | Cartões e resumo das pistas no menu |
 | `src/hud.ts`, `src/audio.ts` | Painel e som |
-| `src/touch.ts` | Botões de toque e tela cheia no celular |
+| `src/touch.ts`, `src/stick.ts` | Controles de toque, direcional de uma mão e tela cheia no celular |
 | `src/main.ts` | Câmera, teclado, telas e qualidade automática |

@@ -227,6 +227,15 @@ rivalList();
 trackCards((d) => { if (d !== track.def) loading(() => { setTrack(d); setMode('menu'); $('track-' + d.id).focus(); }); });
 $('gearAuto').onclick = () => setGearMode(true);
 $('gearManual').onclick = () => setGearMode(false);
+function setHands(one: boolean): void {
+  $('touchStick').setAttribute('aria-pressed', String(one));
+  $('touchButtons').setAttribute('aria-pressed', String(!one));
+  document.body.classList.toggle('onehand', one);
+  save('wtarace.touch', one ? 'one' : 'two');
+}
+$('touchStick').onclick = () => setHands(true);
+$('touchButtons').onclick = () => setHands(false);
+setHands(load('wtarace.touch') !== 'two');
 
 // ---------- Teclado e toque ----------
 const keys = new Set<string>();
@@ -261,7 +270,7 @@ const down = (...k: string[]) => k.some((c) => keys.has(c) || touch.has(c));
 
 function readKeys(): void {
   const c = race.controls;
-  c.steer = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0);
+  c.steer = (down('ArrowRight', 'KeyD') ? 1 : 0) - (down('ArrowLeft', 'KeyA') ? 1 : 0) + touch.steer;
   c.gas = down('ArrowUp', 'KeyW');
   c.brake = down('ArrowDown', 'KeyS');
 }
