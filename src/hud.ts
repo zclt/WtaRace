@@ -87,7 +87,7 @@ export class Hud {
       else if (p.fuel <= 0) hint = 'Sem combustível! Vá devagar até o BOX';
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = p.bay >= 0 ? 'O carro encosta sozinho na vaga livre' : 'Siga em frente até as vagas verdes';
       else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, antes da mureta`;
-      else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma', popcorn: 'Pipoca! Segure o volante com calma' }[this.track.def.surface ?? 'snow'];
+      else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma', popcorn: 'Pipoca! Segure o volante com calma', wet: 'Asfalto molhado! Segure o volante com calma', gravel: 'Brita! Ela segura o carro: volte para o asfalto' }[p.floor];
       else if (p.haunt > 0) hint = 'Um fantasma atravessou o carro!';
       else if (p.lapsDone === 0 && this.track.def.ghosts && this.track.wrap(this.track.def.ghosts[0].s - this.track.wrap(p.dist)) < 220) hint = 'Fantasmas na pista! Desvie deles';
       else if (p.pop > 0) hint = 'Estourou um balão! O carro perdeu velocidade';

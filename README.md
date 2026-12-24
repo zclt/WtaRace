@@ -1,6 +1,6 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em quinze pistas. Jogue em
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em dezesseis pistas. Jogue em
 https://zclt.github.io/WtaRace/, no computador ou no celular.
 
 | # | Pista | Lugar | O que exige cuidado |
@@ -20,6 +20,7 @@ https://zclt.github.io/WtaRace/, no computador ou no celular.
 | 13 | Coração da Amazônia | Floresta fechada, de dia, com túnel de árvores, terra indígena, garimpo e queimada | Fumaça da queimada |
 | 14 | Travessia Oceânica | Ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro | |
 | 15 | Noite do Terror | Campo aberto e milharais sob a lua vermelha, com zumbis, lobisomens e vampiros | |
+| 16 | Serra do Rio do Rastro | Serra catarinense no fim da tarde: mirante, descida em zigue-zague, cachoeiras, vila e túnel | Pedras, neblina, asfalto molhado e brita |
 
 Há dois modos, escolhidos no menu:
 
@@ -112,6 +113,12 @@ metade dele tem paredes de vidro, com baleias, tubarões, raias e cardumes em vo
 A Noite do Terror não tem obstáculos: zumbis, lobisomens e vampiros são só cenário. Pórticos com letreiro anunciam o
 milharal, a vila dos mortos, a planície dos lobisomens e a estrada do castelo.
 
+A Serra do Rio do Rastro começa nos campos do alto, com araucárias e torres eólicas, desce quase 100 m em curvas de ida e
+volta e sobe de novo por um túnel. Em 3 pontos, sempre em reta, pedras fecham meia pista: esquerda, esquerda e direita.
+Placas laranja mostram o lado livre. No meio da descida a neblina encurta a visão. Perto das cachoeiras o asfalto molhado
+faz derrapar: 2 manchas cobrem meia pista e 1 cobre a pista toda. Na saída das curvas mais fechadas há brita, que segura
+o carro. A pista é inspirada na serra de verdade, com as distâncias encurtadas; os quatis ficam só na beira da estrada.
+
 ## Desenvolver
 
 Precisa do Node.js 24 (a versão usada na publicação). Na primeira vez, rode `npm install`.
@@ -152,6 +159,7 @@ ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Cod
 | `src/jungle.ts` | Cenário da Amazônia: mata, túnel, aldeia, lago, ponte, garimpo, queimada e bichos |
 | `src/ocean.ts`, `src/ships.ts`, `src/sealife.ts` | Cenário do alto-mar (ilha, ponte e túnel de vidro), navios e pesqueiros, e os bichos do mar |
 | `src/horror.ts`, `src/monsters.ts` | Cenário da Noite do Terror (fazenda, milharais, vila, planície e castelo) e os zumbis, vampiros, lobisomens e morcegos |
+| `src/rastro.ts` | Cenário da serra catarinense: campos, mirante, paredões, cachoeiras, rio, vila e túnel |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/smooth.ts` | Suavização dos contornos |

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, PARK, PIT, PIT_WALL, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, PARK, PIT, PIT_WALL, RASTRO, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, NITROS, Race, REFILL, RIVALS } from '../src/sim.ts';
 
 const track = new Track();
@@ -252,7 +252,7 @@ test('areia e poças: tiram velocidade; a poça faz deslizar mais que a areia', 
   assert.ok(water.skid > sand.skid * 1.5);
 });
 
-for (const def of [DESERT, WEST, PARK]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
+for (const def of [DESERT, WEST, PARK, RASTRO]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
   const t = new Track(def);
   for (const p of def.patches!) {
     assert.ok(p.from > PIT.end + 60 && p.to < t.length - 100);
@@ -476,4 +476,41 @@ for (const def of [TRACKS[0], SNOW]) test(def.name + ': a mureta segura o carro 
   const d = start(PIT.start, 9.9, 35, 0, 0.4);
   while (!d.player.refuel && d.time < 30) d.update(1 / 60);
   assert.ok(d.player.refuel && d.player.bay === BAYS - 1);
+});
+
+test('serra do rastro: pedras nas retas, longe da largada, do box e entre si, e os rivais desviam delas', () => {
+  const t = new Track(RASTRO), r = new Race(t);
+  let last = -Infinity, hits = 0;
+  assert.equal(RASTRO.rocks!.length, 3);
+  for (const k of RASTRO.rocks!) {
+    assert.ok(k.from > PIT.end + 60 && k.to < t.length - 100 && k.from - last > 95);
+    for (let s = k.from - 25; s < k.to + 5; s += 2) assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 150, `curva junto das pedras em s=${s}`);
+    last = k.to;
+  }
+  r.demo = true;
+  run(r, () => {
+    for (const c of r.cars) { const s = t.wrap(c.dist); if (c.v < 15 && RASTRO.rocks!.some((k) => s > k.from - 4 && s < k.to)) hits++; }
+    return r.cars.every((c) => c.lapsDone >= 2);
+  });
+  assert.equal(hits, 0);
+});
+
+test('brita: só fora do asfalto, na saída das curvas, e segura mais o carro que a grama', () => {
+  const t = new Track(RASTRO), bed = RASTRO.gravel![0], mid = (bed.from + bed.to) / 2;
+  for (const b of RASTRO.gravel!) {
+    assert.ok(b.from > PIT.end && b.to < t.length - 100);
+    for (let s = b.from; s < b.to; s += 5) assert.equal(t.surfaceAt(s, b.side * 6), null);
+    assert.equal(t.surfaceAt((b.from + b.to) / 2, b.side * 10), 'gravel');
+    assert.equal(t.surfaceAt((b.from + b.to) / 2, -b.side * 10), null);
+  }
+  const slow = (gravel: boolean) => {
+    const r = new Race(gravel ? t : new Track({ ...RASTRO, gravel: [] })), p = r.player;
+    r.cars.splice(0, RIVALS.length); r.update(4);
+    Object.assign(p, { dist: mid - 30, x: bed.side * 10, v: 40, gear: 4, vx: 0, steer: 0 });
+    for (let i = 0; i < 45; i++) { r.update(1 / 60); p.x = bed.side * 10; }
+    return p.v;
+  };
+  const [on, off] = [slow(true), slow(false)];
+  console.log(`de 144 km/h: ${(on * 3.6).toFixed(0)} na brita, ${(off * 3.6).toFixed(0)} na grama`);
+  assert.ok(on < off - 3 && on > 5);
 });

@@ -44,10 +44,11 @@ body { --ink: #060912; --soft: #b4c0d6; --line: #ffffff2e; --accent: #35e4d4; }
 [data-theme="jungle"] { --accent: #4fe08a; }
 [data-theme="ocean"] { --accent: #4cc4ff; }
 [data-theme="horror"] { --accent: #ff5a3c; }
+[data-theme="rastro"] { --accent: #f2b05e; }
 
 /* Telas: sem desfoque nem sombra, que pesam demais no vídeo integrado */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: safe center; align-items: flex-start; gap: 1.3rem; padding: 5vh 3rem 5vh 4vw; width: min(44rem, 100%); background: #060912eb; border-right: 2px solid var(--accent); overflow: auto; scrollbar-color: #ffffff59 transparent; color: #eef4ff; font: 400 1rem/1.45 Bahnschrift, "Segoe UI", sans-serif; }
-.screen:has(table.cup) { width: min(68rem, 100%); }
+.screen:has(table.cup) { width: min(72rem, 100%); }
 .screen:has(> [hidden] table.cup) { width: min(44rem, 100%); }
 h1 { font-size: 2.1rem; line-height: 1; font-weight: 700; font-style: italic; text-transform: uppercase; }
 h2 { font-size: 3.4rem; line-height: 1; font-weight: 700; text-wrap: balance; }
@@ -78,7 +79,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #menu { width: 100%; display: grid; grid-template-rows: auto 1fr; gap: 1.4rem; padding: 1.8rem 3vw 0; border: 0; background: none; align-items: stretch; justify-content: stretch; }
 /* Fundo só atrás do texto: cada área translúcida em tela cheia custa quadros no vídeo integrado */
 #menu::before { content: ""; position: fixed; z-index: -1; left: 0; top: 0; bottom: 0; width: 42rem; background: linear-gradient(90deg, #060912f0, #060912d9 28rem, #06091200); }
-#menu:has(#cup:not([hidden]))::before { width: 72rem; max-width: 100%; background: linear-gradient(90deg, #060912f0, #060912e0 56rem, #06091200); }
+#menu:has(#cup:not([hidden]))::before { width: 78rem; max-width: 100%; background: linear-gradient(90deg, #060912f0, #060912e0 64rem, #06091200); }
 #menu header { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 2.4rem; }
 .switch { display: flex; align-items: center; }
 .switch span { background: #060912e6; padding: .55rem 1rem; font-size: 1.05rem; }
@@ -87,7 +88,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 .switch [aria-pressed="true"], .switch [aria-pressed="true"]:hover { background: var(--accent); color: var(--ink); }
 .switch:last-child { margin-left: auto; }
 #stage { align-self: center; display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; max-width: 30rem; }
-#stage:has(#cup:not([hidden])) { max-width: 62rem; width: 100%; }
+#stage:has(#cup:not([hidden])) { max-width: 66rem; width: 100%; }
 #trackNo { color: var(--accent); font-size: 1.1rem; font-weight: 600; margin-bottom: -.7rem; }
 #trackNote:empty { display: none; }
 #rivals { color: var(--soft); }
@@ -99,7 +100,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #trackInfo dl { display: grid; grid-template-columns: auto auto; gap: .8rem 1.8rem; }
 #trackInfo dt { color: var(--soft); font-size: .95rem; }
 #trackInfo dd { font-size: 1.5rem; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
-#tracks { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: .45rem; }
+#tracks { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: .45rem; }
 #tracks button { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .4rem; min-height: 8.6rem; padding: .7rem .65rem; background: #111726; border-top: 3px solid #4a5468; text-align: left; font-size: 1rem; line-height: 1.15; }
 #tracks button:hover { background: #222a3d; border-color: var(--accent); }
 #tracks small { position: absolute; top: .6rem; left: .8rem; font-size: 1rem; color: var(--soft); }
@@ -122,7 +123,7 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; margin-ri
   #trackInfo svg { width: 8.5rem; height: 8.5rem; }
   #tracks button { min-height: 7.2rem; }
 }
-@media (max-width: 1400px) { #tracks { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 1400px) { #tracks { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 1000px) {
   #tracks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .switch:last-child { margin-left: 0; }
@@ -157,8 +158,8 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; margin-ri
   #trackInfo dd { font-size: 1.15rem; }
   /* As pistas viram uma fila que corre para o lado */
   #tracks { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * max(1rem, env(safe-area-inset-left))) calc(-1 * max(1rem, env(safe-area-inset-right))); padding: 0 max(1rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
-  #tracks button { flex: 0 0 9rem; min-height: 5.4rem; justify-content: flex-end; padding: .5rem .6rem; }
-  #tracks svg { position: absolute; top: .4rem; right: .5rem; width: 2.8rem; height: 2.8rem; }
+  #tracks button { flex: 0 0 9rem; min-height: 5.7rem; justify-content: flex-end; padding: .5rem .6rem; }
+  #tracks svg { position: absolute; top: .35rem; right: .5rem; width: 2.4rem; height: 2.4rem; }
   #tracks small { top: .4rem; left: .6rem; }
 }
 /* Deitado: o botão de correr fica ao lado do resumo, sempre à vista */
