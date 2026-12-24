@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { BAYS, bayAt, CAR_HALF, PIT, PIT_WALL, PUSH, ROAD_HALF, CURB, ghostAt, STEER, Track, WALL } from './track.ts';
+import { BAYS, bayAt, CAR_HALF, PIT, PIT_WALL, PUSH, ROAD_HALF, CURB, ghostAt, STEER, SURFACES, Track, WALL, type Surface } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -72,6 +72,8 @@ export interface Car {
   offroad: boolean;
   /** Neve, areia ou água sob os pneus, de 0 a 1. */
   slip: number;
+  /** O último piso escorregadio por onde passou. */
+  floor: Surface;
   /** Velocidade lateral, que na mancha demora a obedecer ao volante. */
   vx: number;
   /** Traseira escapando (radianos), para o desenho. */
@@ -146,7 +148,7 @@ export class Race {
       this.cars.push({
         name, color, lane, pitLap, style, isPlayer: !style,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, vx: 0, skid: 0, refuel: false, bay: -1, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
+        braking: false, offroad: false, slip: 0, floor: track.def.surface ?? 'snow', vx: 0, skid: 0, refuel: false, bay: -1, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
       });
     });
     this.player = this.cars[RIVALS.length];
@@ -493,7 +495,9 @@ export class Race {
     }
 
     // Mancha: entra rápido, com um tranco para o lado, e os pneus demoram um pouco a limpar.
-    const on = !pit && t.patchAt(s, c.x), feel = t.feel;
+    const on = pit ? null : t.surfaceAt(s, c.x);
+    if (on) c.floor = on;
+    const feel = SURFACES[c.floor];
     if (on && c.slip === 0) c.vx += (c.steer > 0.1 ? 1 : c.steer < -0.1 ? -1 : c.x > 0 ? -1 : 1) * feel.jolt * Math.min(1, c.v / 45);
     c.slip += ((on ? 1 : 0) - c.slip) * Math.min(1, h * (on ? 9 : 3.5));
     if (!on && c.slip < 0.04) c.slip = 0;

@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror' | 'rastro';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -37,6 +37,8 @@ export interface TrackDef {
   /** Manchas sobre a pista, todas do mesmo piso. */
   patches?: Patch[];
   surface?: Surface;
+  /** Áreas de escape com brita, no acostamento: seguram o carro que abriu demais a curva. */
+  gravel?: Gravel[];
   /** Fantasmas que atravessam a pista de um lado para o outro. */
   ghosts?: Ghost[];
   /** Túnel que atravessa um morro. */
@@ -61,6 +63,8 @@ export interface TrackDef {
 
 /** Mancha: trecho em metros a partir da largada, centro lateral e meia largura. */
 export interface Patch { from: number; to: number; x: number; w: number; }
+/** Brita entre a zebra e a mureta: side 1 é o acostamento da direita, -1 o da esquerda. */
+export interface Gravel { from: number; to: number; side: 1 | -1; }
 /** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
 export interface RockFall { from: number; to: number; side: 1 | -1; }
 /** Obstáculo sólido, do lado l até o lado r da pista. ±EDGE quer dizer até a ruína ao lado, sem passagem. */
@@ -89,6 +93,8 @@ export const SURFACES = {
   sand: { grip: 0.86, jolt: 0.6, sway: 1.2, drag: [4, 0.24] },
   water: { grip: 0.5, jolt: 3.4, sway: 5, drag: [3, 0.18] },
   popcorn: { grip: 0.5, jolt: 3.2, sway: 5.5, drag: [2, 0.12] },
+  wet: { grip: 0.55, jolt: 2.6, sway: 4.2, drag: [1.5, 0.1] },
+  gravel: { grip: 0.85, jolt: 0.8, sway: 1.6, drag: [7, 0.32] },
 } satisfies Record<string, Feel>;
 export type Surface = keyof typeof SURFACES;
 
@@ -157,6 +163,23 @@ function ripple(points: XYZ[], hills: [number, number][]): XYZ[] {
     if (k < 1) return [x, hills[hills.length - 1][1], z];
     const [[a, h], [b, H]] = [hills[k - 1], hills[k]], f = (s - a) / (b - a);
     return [x, h + (H - h) * f * f * (3 - 2 * f), z];
+  });
+}
+
+/** Como `ripple`, mas com ladeiras de inclinação constante, arredondadas só nas pontas. */
+function grade(points: XYZ[], hills: [number, number][]): XYZ[] {
+  const at = (s: number) => {
+    const k = hills.findIndex(([m]) => m > s);
+    if (k < 1) return hills[k < 0 ? hills.length - 1 : 0][1];
+    const [[a, h], [b, H]] = [hills[k - 1], hills[k]];
+    return h + ((H - h) * (s - a)) / (b - a);
+  };
+  let s = 0;
+  return points.map(([x, , z], i) => {
+    if (i) s += Math.hypot(x - points[i - 1][0], z - points[i - 1][2]);
+    let y = 0;
+    for (let q = -5; q <= 5; q++) y += at(s + q * 8) / 11;
+    return [x, y, z];
   });
 }
 
@@ -383,7 +406,42 @@ export const HORROR: TrackDef = {
 export const DREAD = { corn: [480, 900], village: [1170, 1640], wolves: [1720, 2230], castle: [2290, 2610], maize: [2690, 3010] } satisfies Record<string, [number, number]>;
 /** Morro do castelo, visto de quase toda a volta. */
 export const CASTLE = { x: -165, z: -25, r: 95, h: 24 };
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR];
+/**
+ * Inspirada na serra catarinense: largada nos campos do alto, mirante, descida em zigue-zague pelo paredão, neblina,
+ * cachoeiras, a vila no vale, a ponte sobre o rio, e a subida com o túnel que volta aos campos.
+ */
+export const RASTRO: TrackDef = {
+  id: 'rastro', name: 'Serra do Rio do Rastro', short: 'Rastro', theme: 'rastro', surface: 'wet',
+  note: 'Fim de tarde na serra catarinense: descida em zigue-zague, com neblina e cachoeiras que molham o asfalto. Pedras caídas fecham meia pista em 3 pontos, e a brita das curvas segura quem abre demais.',
+  points: grade(streets([-360, 0, 90], [
+    [-360, 0, -340, 72], [-190, 0, -340, 60], [-190, 0, -110, 39], [-108, 0, -110, 39], [-108, 0, -340, 39], [-26, 0, -340, 39], [-26, 0, -110, 39], [56, 0, -110, 39],
+    [56, 0, -340, 39], [138, 0, -340, 39], [138, 0, -30, 60], [320, 0, -30, 65], [320, 0, 350, 78], [-360, 0, 350, 78],
+  ]), [[0, 106], [530, 105], [1640, 12], [1720, 9], [2275, 9], [3290, 106], [3400, 106]]),
+  rocks: [{ from: 950, to: 960, side: -1 }, { from: 1510, to: 1520, side: -1 }, { from: 2606, to: 2616, side: 1 }],
+  patches: [{ from: 1198, to: 1244, x: 4, w: 4.2 }, { from: 1772, to: 1814, x: 4, w: 4.2 }, { from: 1850, to: 1892, x: 0, w: 11 }],
+  gravel: [{ from: 760, to: 882, side: 1 }, { from: 1040, to: 1162, side: -1 }, { from: 1318, to: 1442, side: 1 }, { from: 1598, to: 1720, side: -1 }, { from: 1935, to: 2025, side: 1 }],
+  bridge: [2190, 2272], tunnel: [2690, 2960],
+};
+/** Trechos da serra, em metros a partir da largada. */
+export const DESCENT = { lookout: [470, 640], mist: [1070, 1340], falls: [1770, 1995], village: [2000, 2180] } satisfies Record<string, [number, number]>;
+/** Beira do planalto: até que x ele vai em cada z. Entre um valor e outro, a borda passa em curva. */
+const RIM: [number, number][] = [[-616, 40], [-545, 90], [-440, -310], [-380, -290], [-335, -165], [-120, -165], [-80, -120], [-22, 92], [60, 100], [172, 196], [240, 70], [270, 120], [350, 135], [440, 120], [616, 60]];
+/** A serra sem a estrada: campos no alto, a oeste, paredões cortados por cânions, e o vale a leste. */
+export function rastroLand(x: number, z: number): number {
+  const i = Math.max(1, RIM.findIndex(([a]) => a >= z)), [[a, p], [b, q]] = [RIM[i - 1], RIM[i]];
+  const edge = p + (q - p) * smooth(a, b, z) + 9 * Math.sin(z * 0.06) + 5 * Math.sin(z * 0.13 + 1), roll = Math.sin(x * 0.017 + z * 0.009) * Math.sin(z * 0.014 - x * 0.006);
+  // Do outro lado do vale, a encosta sobe de novo
+  return 6 + (99 + 5 * roll) * smooth(edge + 42, edge - 22, x) + 5 * smooth(edge + 130, edge + 30, x) + 62 * smooth(352, 420, x) * (0.75 + 0.25 * Math.sin(z * 0.02));
+}
+/** O rio nasce na cachoeira do paredão e passa sob a ponte. Metros para dentro da margem (negativo em terra). */
+export function rastroWater(x: number, z: number): number {
+  const mid = riverAt(x);
+  return x > RIVER_HEAD ? 15 - Math.abs(z - mid) : 15 - Math.hypot(x - RIVER_HEAD, z - mid);
+}
+/** Onde a cascata grande cai e o rio começa. */
+export const RIVER_HEAD = 222;
+export const riverAt = (x: number): number => 100 + 74 * smooth(308, 224, x) + 9 * Math.sin((x - 320) * 0.03);
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR, RASTRO];
 
 const STEP = 2;
 
@@ -485,6 +543,12 @@ export class Track {
       if (e) return x > e[0] && x < e[1];
     }
     return false;
+  }
+
+  /** O que há sob os pneus neste ponto, além do asfalto. */
+  surfaceAt(s: number, x: number): Surface | null {
+    if (this.patchAt(s, x)) return this.def.surface ?? 'snow';
+    return this.def.gravel?.some((g) => s > g.from && s < g.to && x * g.side > CURB) ? 'gravel' : null;
   }
 
   /** Este ponto fica sobre a ponte? */
@@ -633,6 +697,19 @@ export class Terrain {
         const roll = 0.5 + 0.3 * Math.sin(x * 0.017 + z * 0.008) + 0.2 * Math.sin(z * 0.023 - x * 0.011 + 1);
         h += smooth(28, 110, d) * 4 * roll + smooth(170, 300, d) * 12 * roll;
         this.h[j * this.nx + i] = h + CASTLE.h * smooth(CASTLE.r, 26, Math.hypot(x - CASTLE.x, z - CASTLE.z)) * smooth(40, 90, d);
+        continue;
+      }
+      if (track.def.theme === 'rastro') {
+        // Perto da pista vale a altura dela; longe, a serra. Nenhum barranco avança sobre o trecho de baixo
+        h += (rastroLand(x, z) - h) * smooth(30, 84, d);
+        for (let t = 0; t < track.n; t += every) {
+          if (track.onBridge(t * track.ds)) continue;
+          h = Math.min(h, track.py[t] - 1.9 + 1.7 * Math.max(0, Math.hypot(track.px[t] - x, track.pz[t] - z) - 28));
+        }
+        // Margens baixas, para o rio e a cascata aparecerem de quem chega à ponte
+        const wet = rastroWater(x, z), bank = Math.max(0, -wet - 12);
+        h += (Math.min(h, 1.2 + 0.12 * bank + 0.004 * bank * bank) - h) * smooth(RIVER_HEAD - 4, RIVER_HEAD + 12, x) * smooth(24, 50, d);
+        this.h[j * this.nx + i] = h + (-4 - h) * smooth(-17, 4, wet);
         continue;
       }
       if (track.def.theme === 'west') {

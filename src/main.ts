@@ -16,6 +16,7 @@ import { Mine } from './mine.ts';
 import { Ocean } from './ocean.ts';
 import { Park } from './park.ts';
 import { Rain } from './rain.ts';
+import { Rastro } from './rastro.ts';
 import { Ruins } from './ruins.ts';
 import { Smoother } from './smooth.ts';
 import { Snow } from './snow.ts';
@@ -45,7 +46,7 @@ let autoGear = true;
 interface Stage { track: Track; scene: Scene; world: World; fleet: Fleet; }
 function stageFor(def: TrackDef): Stage {
   const track = new Track(def), scene = new Scene();
-  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island, jungle: Jungle, ocean: Ocean, horror: Horror }[def.theme](scene, track);
+  const world = new { coast: Coast, city: City, snow: Snow, mine: Mine, desert: Desert, forest: Forest, rain: Rain, west: West, dino: Dino, ruins: Ruins, park: Park, island: Island, jungle: Jungle, ocean: Ocean, horror: Horror, rastro: Rastro }[def.theme](scene, track);
   return { track, scene, world, fleet: new Fleet(new Race(track).cars, def.theme, scene) };
 }
 /** Devolve a memória de vídeo da pista. As peças comuns aos carros voltam sozinhas no próximo desenho. */
@@ -337,8 +338,8 @@ function follow(dt: number): void {
   track.at(p.dist + 9, b);
   const ha = Math.hypot(a.tx, a.tz), hb = Math.hypot(b.tx, b.tz), x = camX * 0.92;
   camera.position.set(a.x - (a.tz / ha) * x, a.y + 3 + shoulderDrop(x), a.z + (a.tx / ha) * x);
-  // Na serra e na Amazônia a câmera não acompanha toda a inclinação: a ladeira aparece mais.
-  const level = track.def.theme === 'snow' || track.def.theme === 'jungle' ? (b.y - a.y) * 0.35 : 0;
+  // Nas serras e na Amazônia a câmera não acompanha toda a inclinação: a ladeira aparece mais.
+  const level = track.def.theme === 'snow' || track.def.theme === 'jungle' || track.def.theme === 'rastro' ? (b.y - a.y) * 0.35 : 0;
   camera.lookAt(b.x - (b.tz / hb) * x, b.y + 1.1 - level, b.z + (b.tx / hb) * x);
   if (p.hop > 0) camera.position.y += 0.16 * Math.sin((HOP - p.hop) * 26) * (p.hop / HOP);
   const fov = lens(60 + p.v * 0.12 + (p.nitroT > 0 ? 7 : 0));

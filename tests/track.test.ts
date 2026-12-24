@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASTLE, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
+import { CASTLE, DESCENT, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, RASTRO, rastroWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -126,4 +126,24 @@ test('Noite do Terror: campo aberto em volta da pista, castelo no alto e trechos
   console.log(`terreno até ${high.toFixed(1)} m acima da pista, castelo a ${near.toFixed(0)} m`);
   assert.ok(high < 4 && near > CASTLE.r + 30);
   assert.ok(g.at(CASTLE.x, CASTLE.z) > 28);
+});
+
+test('Serra do Rio do Rastro: desce quase 100 m em zigue-zague, com os trechos na ordem, rio só sob a ponte e túnel subindo', () => {
+  const t = new Track(RASTRO), g = new Terrain(t), p = newSample(), [from, to] = RASTRO.bridge!, [a, b] = RASTRO.tunnel!;
+  let last = PIT.end;
+  for (const [i, j] of [DESCENT.lookout, DESCENT.mist, DESCENT.falls, DESCENT.village, [from, to], [a, b]]) { assert.ok(i > last && j > i); last = j; }
+  assert.ok(last < t.length - 100);
+  const top = t.at(DESCENT.lookout[0], p).y, low = t.at(DESCENT.village[0], p).y;
+  let rise = 0, turns = 0, was = 0;
+  for (let s = 600; s < DESCENT.falls[0]; s += 2) {
+    rise = Math.max(rise, t.at(s, p).ty);
+    const k = t.k[t.index(s)], way = Math.abs(k) > 1 / 60 ? Math.sign(k) : 0;
+    if (way && way !== was) { turns++; was = way; }
+  }
+  console.log(`desce ${(top - low).toFixed(0)} m, com ${turns} curvas fechadas para lados alternados`);
+  assert.ok(top - low > 85 && rise < 0.002 && turns >= 4);
+  for (let s = 0; s < t.length; s += 4) if (!t.onBridge(s)) assert.ok(rastroWater(t.at(s, p).x, p.z) < -12, `pista no rio em s=${s}`);
+  t.at((from + to) / 2, p);
+  assert.ok(rastroWater(p.x, p.z) > 5 && p.y - g.at(p.x, p.z) > 8, 'a ponte passa sobre o rio');
+  assert.ok(t.at(b, p).y - t.at(a, newSample()).y > 15 && Math.abs(t.k[t.index((a + b) / 2)]) < 1 / 400);
 });
