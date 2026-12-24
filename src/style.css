@@ -190,6 +190,21 @@ kbd { display: inline-block; min-width: 1.6rem; padding: .05rem .4rem; margin-ri
 #touch .shift { display: flex; gap: 6px; visibility: hidden; }
 .manual #touch .shift { visibility: visible; }
 #touch .shift b { flex: 1; font-size: 26px; }
+/* Uma mão: direcional no canto direito, com nitro e marchas ao alcance do mesmo polegar */
+#touchMode { display: none; }
+.touch #touchMode { display: flex; }
+.onehand #touch .wheel, .onehand #touch .pedals, body:not(.onehand) #touch .thumb { display: none; }
+#touch .thumb { --d: clamp(140px, min(44vw, 46vh), 190px); right: var(--r); bottom: var(--b); width: var(--d); height: var(--d); }
+#touch .thumb .boost { position: absolute; right: calc(100% + 12px); top: 0; width: 68px; height: 68px; border-radius: 50%; }
+#touch .thumb .shift { position: absolute; right: calc(100% + 12px); bottom: 0; }
+#touch .thumb .shift b { width: 50px; height: 50px; }
+#stick { position: relative; width: 100%; height: 100%; pointer-events: auto; touch-action: none; background: #1c1e26b3; border: 2px solid #ffffff59; border-radius: 50%; }
+#stick svg { width: 100%; height: 100%; fill: #ffffff8c; }
+#stick.gas .up { fill: #46d07f; }
+#stick.brake .dn { fill: #ff6a58; }
+#knob { position: absolute; inset: 29%; border-radius: 50%; background: #3f5277; border: 2px solid #fff; will-change: transform; }
+#stick.gas #knob { border-color: #46d07f; }
+#stick.brake #knob { border-color: #ff6a58; }
 #touch .boost { border-color: #5cd8ff; }
 #touch .gas { border-color: #46d07f; }
 

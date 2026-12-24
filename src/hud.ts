@@ -1,7 +1,7 @@
 // Painel da corrida e telas, em HTML. Só escreve quando o valor muda.
 import { POINTS, type Championship } from './championship.ts';
 import { LAPS, NITROS, type Car, type Race } from './sim.ts';
-import { touching } from './touch.ts';
+import { oneHand, touching } from './touch.ts';
 import { TRACKS, type Track } from './track.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -83,7 +83,7 @@ export class Hud {
     const s = this.track.wrap(p.dist), gate = this.track.gates.find((g) => g.to > s && g.to - s < 230);
     let hint = '';
     if (race.time > 0 && !p.finish) {
-      if (p.refuel) hint = `Abastecendo ${Math.round(p.fuel * 100)}%  •  solte e aperte ${touching() ? 'Acelerar' : '↑'} para sair antes`;
+      if (p.refuel) hint = `Abastecendo ${Math.round(p.fuel * 100)}%  •  solte e ${!touching() ? 'aperte ↑' : oneHand() ? 'empurre para a frente' : 'aperte Acelerar'} para sair antes`;
       else if (p.fuel <= 0) hint = 'Sem combustível! Vá devagar até o BOX';
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = p.bay >= 0 ? 'O carro encosta sozinho na vaga livre' : 'Siga em frente até as vagas verdes';
       else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, antes da mureta`;
