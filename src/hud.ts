@@ -65,6 +65,28 @@ export class Hud {
     this.msgUntil = now + seconds;
   }
 
+  /** Mensagem animada da chegada, letra por letra; 0 esconde. */
+  finale(place: number): void {
+    const box = $('finale'), text = ['Vitória!', '2º lugar!', '3º lugar!'][place - 1] ?? 'É, tá bom';
+    box.hidden = !place;
+    if (!place) return;
+    this.set('msg', '');
+    box.dataset.place = String(Math.min(4, place));
+    box.setAttribute('aria-label', `${text} Você chegou em ${place}º`);
+    let n = 0;
+    box.children[0].replaceChildren(...text.split(' ').map((word) => {
+      const w = document.createElement('span');
+      for (const ch of word) {
+        const i = document.createElement('i');
+        i.textContent = ch;
+        i.style.setProperty('--n', String(n++));
+        w.append(i);
+      }
+      return w;
+    }));
+    box.children[1].textContent = ['Você venceu a corrida', 'Foi quase!', 'Você subiu ao pódio'][place - 1] ?? `Você chegou em ${place}º`;
+  }
+
   update(race: Race, now: number): void {
     const p = race.player;
     if (now > this.msgUntil) this.set('msg', '');
