@@ -231,11 +231,12 @@ function setHands(one: boolean): void {
   $('touchStick').setAttribute('aria-pressed', String(one));
   $('touchButtons').setAttribute('aria-pressed', String(!one));
   document.body.classList.toggle('onehand', one);
-  save('wtarace.touch', one ? 'one' : 'two');
 }
-$('touchStick').onclick = () => setHands(true);
-$('touchButtons').onclick = () => setHands(false);
-setHands(load('wtarace.touch') !== 'two');
+// Só guarda o que a pessoa escolheu. A chave antiga, wtarace.touch, guardava também o padrão de antes: não vale como escolha.
+const pickHands = (one: boolean) => { setHands(one); save('wtarace.hands', one ? 'one' : 'two'); };
+$('touchStick').onclick = () => pickHands(true);
+$('touchButtons').onclick = () => pickHands(false);
+setHands(load('wtarace.hands') === 'one');
 
 // ---------- Teclado e toque ----------
 const keys = new Set<string>();

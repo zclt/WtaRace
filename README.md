@@ -50,10 +50,10 @@ arquivo único, sem servidor. Se a pasta `dist` não existir, rode `npm install`
 
 Abra https://zclt.github.io/WtaRace/ no navegador do celular. No menu, a opção Toque escolhe os controles:
 
-- **Uma mão** (padrão): um direcional circular no canto direito. Para a frente acelera, para trás freia, para os lados
+- **Duas mãos** (padrão): botões de virar à esquerda e de acelerar, frear e nitro à direita.
+- **Uma mão**: um direcional circular no canto direito. Para a frente acelera, para trás freia, para os lados
   vira, e as direções se combinam. Quanto mais para o lado, mais o carro vira. O nitro e as marchas ficam ao lado dele,
   ao alcance do mesmo polegar.
-- **Duas mãos**: botões de virar à esquerda e de acelerar, frear e nitro à direita.
 
 Som e pausa ficam no alto. Funciona em pé, mas é melhor com o celular deitado. No Android a corrida abre em tela cheia. No iPhone, para jogar em tela cheia, use Compartilhar > Adicionar à Tela de Início.
 Trocar de aplicativo pausa a corrida.
