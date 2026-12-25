@@ -6,6 +6,7 @@ import { newSample, shoulderDrop, type Track, type TrackDef } from './track.ts';
 import { dustTrail } from './weather.ts';
 
 const paint = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
+const dark = new MeshBasicMaterial({ vertexColors: true });
 const lamp = new MeshBasicMaterial();
 const RED = new Color(0xff2a1a), TAIL = new Color(0xa81510);
 const beam = new MeshBasicMaterial({ vertexColors: true, blending: AdditiveBlending, transparent: true, depthWrite: false, fog: false, side: DoubleSide, forceSinglePass: true });
@@ -34,6 +35,7 @@ const SPRAY: Partial<Record<Theme, { colors: number[]; always?: number }>> = {
   west: { colors: [0x9a7a5a, 0xb9c6cf, 0x7a6048] },
   park: { colors: [0xfff6da, 0xffe29a, 0xffffff] },
   rastro: { colors: [0xc8d4de, 0xcbb994, 0xe4ecf2] },
+  orbit: { colors: [0xe8f8ff, 0xa9dcf5, 0xffffff] },
 };
 const sprayGeo = new Map<Theme, BufferGeometry>();
 /** Pelotas levantadas pelas rodas de trás. */
@@ -48,7 +50,7 @@ function spray(colors: number[]): BufferGeometry {
 }
 let flameGeo: BufferGeometry | null = null;
 
-const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8], island: [1.03, 0.95, 0.86], jungle: [1, 1, 0.94], rastro: [1.03, 0.94, 0.86] };
+const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8], island: [1.03, 0.95, 0.86], jungle: [1, 1, 0.94], rastro: [1.03, 0.94, 0.86], orbit: [1.02, 0.99, 1.04] };
 const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d, island: 0x37363c, jungle: 0x2c3230, ocean: 0x363b46, rastro: 0x36343c };
 
 type P = [number, number, number];
@@ -85,8 +87,8 @@ function hull(g: Geo, color: number, dark: number): void {
 
 function body(color: number, night: boolean, theme: Theme): BufferGeometry {
   const g = new Geo(night ? [0.74, 0.76, 0.92] : TONE[theme]).place(0, 0, 0), dark = mix(color, 0x000000, 0.45), black = 0x1c1e26, glass = 0x27384d;
-  // Sombra simples no chão
-  g.cone(0, 0.03, 0, 2.3, 0.01, 4.7, 0, { top: night ? 0x0d0e18 : SHADOW[theme] ?? 0x24262e, sq: 5, n: 20, lit: false });
+  // Sombra simples no chão. Onde o carro voa, ela vai em uma malha à parte
+  if (theme !== 'orbit') g.cone(0, 0.03, 0, 2.3, 0.01, 4.7, 0, { top: night ? 0x0d0e18 : SHADOW[theme] ?? 0x24262e, sq: 5, n: 20, lit: false });
   g.gloss = night ? 0.12 : 0.3;
   hull(g, color, dark);
   g.cone(0, 0.8, 1.05, 0.5, 0.045, 1.55, 0xffffff, { tw: 0.44, td: 1.5, sq: 6, n: 12 }); // faixa do capô
@@ -125,6 +127,8 @@ export class Fleet {
   private readonly lamps: InstancedMesh;
   private readonly beams: InstancedMesh | null = null;
   private readonly spray: InstancedMesh | null = null;
+  /** Sombras que ficam no chão quando o carro flutua. */
+  private readonly shade: InstancedMesh | null = null;
   private readonly always: number;
 
   constructor(cars: Car[], theme: Theme, scene: Scene) {
@@ -143,6 +147,7 @@ export class Fleet {
       this.beams = batch(beamGeo ??= headlights(), beam);
       this.beams.renderOrder = 14;
     }
+    if (theme === 'orbit') this.shade = batch(new Geo().place(0, 0, 0).cone(0, 0.03, 0, 2.3, 0.01, 4.7, 0, { top: 0x232738, sq: 5, n: 20, lit: false }).build(), dark);
     const dirt = SPRAY[theme];
     this.always = dirt?.always ?? 0;
     if (dirt) {
@@ -163,6 +168,10 @@ export class Fleet {
         this.lamps.setMatrixAt(lamps++, root.matrix);
       }
       this.beams?.setMatrixAt(i, root.matrix);
+      if (this.shade) {
+        size.copy(root.matrix).elements[13] -= this.views[i].lift;
+        this.shade.setMatrixAt(i, size);
+      }
       const lift = Math.max(this.always, car.slip);
       if (this.spray && lift > 0.15 && car.v > 6) {
         const k = lift * Math.min(1, car.v / 30) * (0.85 + 0.25 * Math.sin(time * 47 + car.color));
@@ -172,6 +181,7 @@ export class Fleet {
     this.lamps.count = lamps;
     this.lamps.visible = lamps > 0;
     this.lamps.instanceMatrix.needsUpdate = this.lamps.instanceColor!.needsUpdate = true;
+    if (this.shade) this.shade.instanceMatrix.needsUpdate = true;
     if (this.beams) this.beams.instanceMatrix.needsUpdate = true;
     if (this.spray) {
       this.spray.count = spray;
@@ -188,6 +198,8 @@ class CarView {
   private readonly trail: Points | null = null;
   private readonly skin: MeshBasicMaterial | null;
   private yaw = 0;
+  /** Altura do voo na baixa gravidade. */
+  lift = 0;
 
   constructor(color: number, theme: Theme) {
     const own = OWN.includes(theme);
@@ -215,10 +227,14 @@ class CarView {
 
   update(car: Car, track: Track, time: number): void {
     const p = track.at(car.dist, sample), h = Math.hypot(p.tx, p.tz), r = this.root;
+    const tilt = track.tiltAt(track.wrap(car.dist)), ramp = track.bumpAt(track.wrap(car.dist));
     const shake = car.offroad && car.v > 4 ? Math.sin(time * 55 + car.color) * 0.05 : 0;
-    r.position.set(p.x - (p.tz / h) * car.x, p.y + shoulderDrop(car.x) + Math.max(0, shake), p.z + (p.tx / h) * car.x);
+    r.position.set(p.x - (p.tz / h) * car.x, p.y + shoulderDrop(car.x) + car.x * tilt + Math.max(0, shake), p.z + (p.tx / h) * car.x);
     this.yaw += (car.steer * 0.17 * Math.min(1, car.v / 15) - this.yaw) * 0.25;
-    r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw - car.skid, car.steer * 0.035 + shake * 0.4);
+    r.rotation.set(Math.asin(p.ty), Math.atan2(-p.tx, -p.tz) - this.yaw - car.skid, car.steer * 0.035 + shake * 0.4 + Math.atan(tilt));
+    // Lombada: sobe a rampa, decola com o nariz para cima e desce flutuando
+    this.lift = Math.max(0, car.air - ramp);
+    if (car.air > 0 || ramp > 0) { r.position.y += Math.max(car.air, ramp); r.rotation.x += car.rise * 0.03; r.rotation.z += 0.05 * Math.sin(time * 2.2 + car.color) * Math.min(1, this.lift); }
     // Buraco: a frente afunda, depois o carro pula
     if (car.hop > 0) { const u = 1 - car.hop / HOP, k = Math.min(1, car.v / 25) * (1 - u); r.position.y += Math.max(-0.1, 0.42 * Math.sin(u * 7 - 0.7)) * k; r.rotation.x += 0.13 * Math.sin(u * 9 + 3.4) * k; }
     if (this.trail) {

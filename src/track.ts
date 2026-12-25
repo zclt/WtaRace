@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror' | 'rastro';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror' | 'rastro' | 'orbit';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -53,6 +53,10 @@ export interface TrackDef {
   holes?: Hole[];
   /** Balões gigantes sobre a pista, em fileiras: estouram na batida e tiram velocidade. */
   balloons?: Balloon[];
+  /** Curvas inclinadas: o lado de dentro fica mais baixo e segura o carro. */
+  banks?: Bank[];
+  /** Lombadas de baixa gravidade: metro da crista de cada uma. Quem passa rápido flutua. */
+  bumps?: number[];
   /** Trechos sem luminárias, em metros a partir da largada. */
   dark?: [number, number][];
   /** Ritmo dos rivais nesta pista em relação às outras (1 = igual). */
@@ -68,7 +72,11 @@ export interface Gravel { from: number; to: number; side: 1 | -1; }
 /** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
 export interface RockFall { from: number; to: number; side: 1 | -1; }
 /** Obstáculo sólido, do lado l até o lado r da pista. ±EDGE quer dizer até a ruína ao lado, sem passagem. */
-export interface Block { from: number; to: number; l: number; r: number; kind: 'rubble' | 'wall'; }
+export interface Block { from: number; to: number; l: number; r: number; kind: 'rubble' | 'wall' | 'satellite' | 'meteor'; }
+/** Curva inclinada: `tilt` é quanto a pista sobe por metro para a direita. Entra e sai aos poucos, dentro do trecho. */
+export interface Bank { from: number; to: number; tilt: number; }
+/** Lombada: meio comprimento e altura da crista. */
+export const BUMP = { half: 6, h: 0.6 };
 export const EDGE = 15;
 /** Buraco: metro da pista, centro lateral e raio. */
 export interface Hole { s: number; x: number; r: number; }
@@ -94,6 +102,7 @@ export const SURFACES = {
   water: { grip: 0.5, jolt: 3.4, sway: 5, drag: [3, 0.18] },
   popcorn: { grip: 0.5, jolt: 3.2, sway: 5.5, drag: [2, 0.12] },
   wet: { grip: 0.55, jolt: 2.6, sway: 4.2, drag: [1.5, 0.1] },
+  ice: { grip: 0.52, jolt: 2.8, sway: 4.6, drag: [1.2, 0.09] },
   gravel: { grip: 0.85, jolt: 0.8, sway: 1.6, drag: [7, 0.32] },
 } satisfies Record<string, Feel>;
 export type Surface = keyof typeof SURFACES;
@@ -441,7 +450,29 @@ export function rastroWater(x: number, z: number): number {
 /** Onde a cascata grande cai e o rio começa. */
 export const RIVER_HEAD = 222;
 export const riverAt = (x: number): number => 100 + 74 * smooth(308, 224, x) + 9 * Math.sin((x - 320) * 0.03);
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR, RASTRO];
+/**
+ * Estação espacial na borda do espaço: doca, anel inclinado em volta do núcleo, túnel de vidro, estufa, painéis solares,
+ * o trecho de baixa gravidade, o mergulho até as nuvens e a subida ao lado do elevador espacial.
+ */
+export const ORBITAL: TrackDef = {
+  id: 'orbital', name: 'Estação Orbital', short: 'Orbital', theme: 'orbit', surface: 'ice',
+  note: 'Pista suspensa na borda do espaço, com a Terra lá embaixo. Destroços e meteoros fecham meia pista, as placas de gelo fazem derrapar e, na baixa gravidade, as lombadas fazem o carro flutuar.',
+  points: grade(streets([330, 0, 175], [
+    [330, 0, -270, 120], [90, 0, -270, 120], [90, 0, 165, 70], [-60, 0, 165, 70], [-60, 0, -170, 60], [-190, 0, -170, 60], [-215, 0, -330, 65], [-370, 0, -330, 70],
+    [-370, 0, 370, 85], [330, 0, 370, 85],
+  ]), [[0, 90], [330, 90], [700, 97], [940, 88], [1190, 91], [1380, 91], [1510, 97], [1660, 90], [1800, 97], [1960, 92], [2190, 92], [2690, 38], [2760, 38], [3255, 90], [3400, 90]]),
+  banks: [{ from: 296, to: 738, tilt: 0.2 }],
+  bumps: [1990, 2080, 2170],
+  blocks: [
+    { from: 850, to: 857, l: -EDGE, r: -0.3, kind: 'satellite' }, { from: 2345, to: 2353, l: 0.3, r: EDGE, kind: 'meteor' },
+    { from: 2740, to: 2747, l: 0.3, r: EDGE, kind: 'satellite' }, { from: 2985, to: 2993, l: -EDGE, r: -0.3, kind: 'meteor' },
+  ],
+  patches: [{ from: 1285, to: 1330, x: -4, w: 4.2 }, { from: 1896, to: 1938, x: 4, w: 4.2 }, { from: 2580, to: 2625, x: 4, w: 4.2 }, { from: 2835, to: 2875, x: 0, w: 11 }],
+  bridge: [300, 3275],
+};
+/** Trechos da estação, em metros a partir da largada. */
+export const ORBIT = { ring: [324, 708], glass: [728, 936], garden: [1196, 1366], solar: [1376, 1880], float: [1950, 2300], dive: [2200, 2690], lift: [2760, 3230] } satisfies Record<string, [number, number]>;
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR, RASTRO, ORBITAL];
 
 const STEP = 2;
 
@@ -455,6 +486,8 @@ export class Track {
   readonly tx: Float32Array; readonly ty: Float32Array; readonly tz: Float32Array;
   /** Curvatura com sinal: positivo vira para a direita. */
   readonly k: Float32Array;
+  /** Curvatura que empurra o carro: menor onde a pista é inclinada. */
+  readonly pull: Float32Array;
   /** Velocidade ideal em cada ponto, já contando a distância de frenagem. */
   readonly ideal: Float32Array;
 
@@ -495,7 +528,7 @@ export class Track {
     const f = () => new Float32Array(n);
     this.px = f(); this.py = f(); this.pz = f();
     this.tx = f(); this.ty = f(); this.tz = f();
-    this.k = f(); this.ideal = f();
+    this.k = f(); this.pull = f(); this.ideal = f();
 
     const v = new Vector3();
     for (let i = 0; i < n; i++) {
@@ -518,11 +551,12 @@ export class Track {
       let sum = 0;
       for (let j = -w; j <= w; j++) sum += raw[(i + j + n) % n];
       this.k[i] = sum / (2 * w + 1);
+      this.pull[i] = this.k[i] * (1 - 1.6 * Math.abs(this.tiltAt(i * this.ds)));
     }
     for (let i = 0; i < n; i++) {
       // Curva quase toda coberta pede entrada mais lenta.
       const grip = [-5, 0, 5].filter((x) => this.patchAt(i * this.ds, x)).length > 1 ? this.feel.grip : 1;
-      this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86 * grip) / (PUSH * Math.max(1e-5, Math.abs(this.k[i])))));
+      this.ideal[i] = Math.min(100, Math.sqrt((STEER * 0.86 * grip) / (PUSH * Math.max(1e-5, Math.abs(this.pull[i])))));
     }
     // Duas passagens de trás para frente, frenando a 14 m/s².
     for (let i = 2 * n - 1; i >= 0; i--) {
@@ -549,6 +583,18 @@ export class Track {
   surfaceAt(s: number, x: number): Surface | null {
     if (this.patchAt(s, x)) return this.def.surface ?? 'snow';
     return this.def.gravel?.some((g) => s > g.from && s < g.to && x * g.side > CURB) ? 'gravel' : null;
+  }
+
+  /** Inclinação lateral: quanto a pista sobe por metro para a direita. */
+  tiltAt(s: number): number {
+    for (const b of this.def.banks ?? []) if (s > b.from && s < b.to) return b.tilt * smooth(0, 55, Math.min(s - b.from, b.to - s));
+    return 0;
+  }
+
+  /** Altura da lombada neste ponto. */
+  bumpAt(s: number): number {
+    for (const b of this.def.bumps ?? []) if (Math.abs(s - b) < BUMP.half) return BUMP.h * Math.cos(((s - b) / BUMP.half) * Math.PI / 2) ** 2;
+    return 0;
   }
 
   /** Este ponto fica sobre a ponte? */
@@ -601,6 +647,8 @@ export class Terrain {
       this.digs.push({ x: p.x - (p.tz / l) * off, y: p.y - 1.9, z: p.z + (p.tx / l) * off, r });
     }
     this.h = new Float32Array(this.nx * this.nz);
+    // No espaço não há chão: só o vazio, bem abaixo da pista
+    if (track.def.theme === 'orbit') { this.h.fill(-60); return; }
     const every = 5;
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
       const x = Terrain.MIN_X + i * Terrain.CELL, z = Terrain.MIN_Z + j * Terrain.CELL;

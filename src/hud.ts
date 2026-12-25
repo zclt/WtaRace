@@ -109,7 +109,7 @@ export class Hud {
       else if (p.fuel <= 0) hint = 'Sem combustível! Vá devagar até o BOX';
       else if (race.inPit(p) && !p.served && p.fuel < 0.95) hint = p.bay >= 0 ? 'O carro encosta sozinho na vaga livre' : 'Siga em frente até as vagas verdes';
       else if (p.fuel < 0.36) hint = `Combustível baixo: entre no BOX, à ${this.track.pitSide > 0 ? 'direita' : 'esquerda'}, antes da mureta`;
-      else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma', popcorn: 'Pipoca! Segure o volante com calma', wet: 'Asfalto molhado! Segure o volante com calma', gravel: 'Brita! Ela segura o carro: volte para o asfalto' }[p.floor];
+      else if (p.slip > 0.3 && p.lapsDone === 0) hint = { snow: 'Neve! Corrija o volante com calma', sand: 'Areia! Procure o asfalto livre', water: 'Poça! Segure o volante com calma', popcorn: 'Pipoca! Segure o volante com calma', wet: 'Asfalto molhado! Segure o volante com calma', ice: 'Gelo! Segure o volante com calma', gravel: 'Brita! Ela segura o carro: volte para o asfalto' }[p.floor];
       else if (p.haunt > 0) hint = 'Um fantasma atravessou o carro!';
       else if (p.lapsDone === 0 && this.track.def.ghosts && this.track.wrap(this.track.def.ghosts[0].s - this.track.wrap(p.dist)) < 220) hint = 'Fantasmas na pista! Desvie deles';
       else if (p.pop > 0) hint = 'Estourou um balão! O carro perdeu velocidade';
@@ -117,8 +117,9 @@ export class Hud {
       else if (p.hop > 0) hint = 'Buraco! O carro perdeu velocidade';
       else if (p.lapsDone === 0 && gate) {
         const [a, b] = gate.lanes[0], way = gate.lanes.length > 1 ? 'por um dos lados' : a + b < -1 ? 'pela esquerda' : a + b > 1 ? 'pela direita' : 'pelo meio';
-        hint = `${{ wall: 'Parede', rubble: 'Pedras', balloon: 'Balões' }[gate.kind]} na pista! Passe ${way}`;
+        hint = `${{ wall: 'Parede', rubble: 'Pedras', balloon: 'Balões', satellite: 'Pedaço de satélite', meteor: 'Meteoros' }[gate.kind]} na pista! Passe ${way}`;
       } else if (p.lapsDone === 0 && this.track.def.holes?.some((o) => o.s > s && o.s - s < 140)) hint = 'Buracos na pista! Desvie deles';
+      else if (p.lapsDone === 0 && this.track.def.bumps?.some((b) => b > s - 40 && b - s < 170)) hint = 'Baixa gravidade! Alinhe o carro antes da lombada: no ar ele quase não vira';
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = `Suba a marcha (${touching() ? '+' : 'E'})`;
     }
     this.set('hint', hint);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASTLE, DESCENT, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, RASTRO, rastroWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
+import { CASTLE, DESCENT, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, ORBIT, ORBITAL, RASTRO, rastroWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -146,4 +146,24 @@ test('Serra do Rio do Rastro: desce quase 100 m em zigue-zague, com os trechos n
   t.at((from + to) / 2, p);
   assert.ok(rastroWater(p.x, p.z) > 5 && p.y - g.at(p.x, p.z) > 8, 'a ponte passa sobre o rio');
   assert.ok(t.at(b, p).y - t.at(a, newSample()).y > 15 && Math.abs(t.k[t.index((a + b) / 2)]) < 1 / 400);
+});
+
+test('Estação Orbital: trechos na ordem, anel inclinado para dentro, lombadas em reta, e o mergulho desce e volta a subir', () => {
+  const t = new Track(ORBITAL), p = newSample(), { ring, glass, garden, solar, float, dive, lift } = ORBIT;
+  let last = PIT.end;
+  for (const [a, b] of [ring, glass, garden, solar, float]) { assert.ok(a > last && b > a); last = b; }
+  assert.ok(dive[0] > float[0] && lift[0] > dive[1] && lift[1] < t.length);
+  // Só o anel é inclinado, com o lado de dentro (esquerda) mais baixo
+  for (let s = 0; s < t.length; s += 5) {
+    const i = t.index(s), tilt = t.tiltAt(s);
+    if (s > ring[0] + 40 && s < ring[1] - 40) assert.ok(t.k[i] < 0 && tilt > 0.15 && Math.abs(t.pull[i]) < Math.abs(t.k[i]) * 0.8);
+    if (s < PIT.end || s > glass[0] + 20) assert.ok(tilt === 0 && t.pull[i] === t.k[i], `inclinação em s=${s}`);
+  }
+  for (const b of ORBITAL.bumps!) {
+    assert.ok(b > float[0] && b < float[1] && t.bumpAt(b) > 0.5 && t.bumpAt(b + 8) === 0);
+    for (let s = b - 30; s < b + 130; s += 5) assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 400, `curva no voo em s=${s}`);
+  }
+  const top = t.at(float[0], p).y, low = t.at(dive[1] + 30, p).y, end = t.at(lift[1] + 60, p).y;
+  console.log(`mergulho de ${(top - low).toFixed(0)} m, subida de ${(end - low).toFixed(0)} m`);
+  assert.ok(top - low > 45 && end - low > 45);
 });

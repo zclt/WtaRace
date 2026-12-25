@@ -1,6 +1,6 @@
 // Regras da corrida: física, marchas, nitro, combustível, rivais e classificação.
 // Cada carro vive em coordenadas da pista: dist (metros percorridos) e x (posição lateral).
-import { BAYS, bayAt, CAR_HALF, PIT, PIT_WALL, PUSH, ROAD_HALF, CURB, ghostAt, STEER, SURFACES, Track, WALL, type Surface } from './track.ts';
+import { BAYS, bayAt, BUMP, CAR_HALF, PIT, PIT_WALL, PUSH, ROAD_HALF, CURB, ghostAt, STEER, SURFACES, Track, WALL, type Surface } from './track.ts';
 
 export const LAPS = 4;
 export const NITROS = 3;
@@ -91,6 +91,9 @@ export interface Car {
   bump: number;
   /** Tempo até poder levar outro susto de fantasma. */
   haunt: number;
+  /** Altura do voo na baixa gravidade (0 no chão) e a velocidade com que sobe ou desce. */
+  air: number;
+  rise: number;
   /** Tempo que falta do solavanco de um buraco. */
   hop: number;
   /** Tempo até poder perder velocidade em outro balão. */
@@ -109,12 +112,16 @@ export interface Car {
 
 /** Duração do solavanco de um buraco, em segundos. */
 export const HOP = 0.6;
+/** Voo na baixa gravidade: gravidade, impulso por m/s na lombada, impulso máximo e velocidade mínima para decolar. */
+const FLOAT = { g: 4.5, kick: 0.055, max: 3.6, from: 18 };
+/** Quanto o volante obedece no ar. */
+const AIR_GRIP = 0.45;
 /** Segundos entre uma perda de velocidade e outra quando dois carros se tocam. */
 const HIT = 1.2;
 /** Segundos até um balão estourado voltar, já cheio. */
 export const REFILL = 9;
 
-export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost' | 'hole' | 'pop';
+export type RaceEvent = 'lap' | 'lastLap' | 'finish' | 'nitro' | 'bump' | 'pitIn' | 'pitOut' | 'count' | 'go' | 'shift' | 'ghost' | 'hole' | 'pop' | 'jump' | 'land';
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
@@ -148,7 +155,7 @@ export class Race {
       this.cars.push({
         name, color, lane, pitLap, style, isPlayer: !style,
         dist: -8 - slot * 9, x: slot % 2 ? 3 : -3, v: 0, steer: 0, gear: 1, fuel: 1, nitros: NITROS, nitroT: 0,
-        braking: false, offroad: false, slip: 0, floor: track.def.surface ?? 'snow', vx: 0, skid: 0, refuel: false, bay: -1, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
+        braking: false, offroad: false, slip: 0, floor: track.def.surface ?? 'snow', vx: 0, skid: 0, refuel: false, bay: -1, served: false, finish: 0, lapStart: 0, bestLap: 0, lapsDone: 0, bump: 0, haunt: 0, air: 0, rise: 0, hop: 0, pop: 0, hit: 0, raid: 0, flaw: 0,
       });
     });
     this.player = this.cars[RIVALS.length];
@@ -345,7 +352,7 @@ export class Race {
     }
 
     // Compensa o empurrão da curva e corrige até o alvo.
-    const hold = (PUSH * t.k[i] * c.v * c.v) / (STEER * this.grip(c));
+    const hold = (PUSH * t.pull[i] * c.v * c.v) / (STEER * this.grip(c));
     this.ai.steer = clamp(hold + (target - c.x) * 0.22, -1, 1);
     this.ai.gas = c.v < vmax;
     this.ai.brake = c.v > vmax + 2.5;
@@ -469,7 +476,7 @@ export class Race {
   }
 
   private move(c: Car, ctl: Controls, autoGear: boolean, h: number): void {
-    const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist);
+    const t = this.track, i = t.index(c.dist), k = t.k[i], s = t.wrap(c.dist), flying = c.air > 0;
     c.bump = Math.max(0, c.bump - h);
     c.haunt = Math.max(0, c.haunt - h);
     c.hit = Math.max(0, c.hit - h);
@@ -486,7 +493,8 @@ export class Race {
 
     c.nitroT = Math.max(0, c.nitroT - h);
     const nitro = c.nitroT > 0;
-    const gas = (ctl.gas || nitro) && !ctl.brake;
+    // No ar as rodas não empurram nem freiam; o nitro sim.
+    const gas = ((ctl.gas && !flying) || nitro) && !ctl.brake;
     c.braking = ctl.brake;
 
     if (autoGear) {
@@ -495,7 +503,7 @@ export class Race {
     }
 
     // Mancha: entra rápido, com um tranco para o lado, e os pneus demoram um pouco a limpar.
-    const on = pit ? null : t.surfaceAt(s, c.x);
+    const on = pit || flying ? null : t.surfaceAt(s, c.x);
     if (on) c.floor = on;
     const feel = SURFACES[c.floor];
     if (on && c.slip === 0) c.vx += (c.steer > 0.1 ? 1 : c.steer < -0.1 ? -1 : c.x > 0 ? -1 : 1) * feel.jolt * Math.min(1, c.v / 45);
@@ -509,12 +517,12 @@ export class Race {
       const curve = rpm < 0.7 ? Math.min(1, low) : rpm < 1 ? 1 - (rpm - 0.7) * 0.9 : Math.max(0, 0.73 - (rpm - 1) * 18);
       a += GEAR_ACC[c.gear - 1] * curve * (c.style ? c.style.engine * PACE * this.pace * (1 + 0.06 * this.chase(c)) : 1) * (1 - 0.6 * c.slip);
       if (nitro) a += Math.max(0, 13 * (1 - c.v / 90)) * (1 - 0.6 * c.slip);
-    } else a -= 2.2;
+    } else if (!flying) a -= 2.2;
     if (rpm > 1.05 && !nitro) a -= 7;
-    if (ctl.brake) a -= 22 * (1 - 0.5 * c.slip);
+    if (ctl.brake && !flying) a -= 22 * (1 - 0.5 * c.slip);
     if (c.v > 12) a -= c.slip * (feel.drag[0] + (c.v - 12) * feel.drag[1]);
 
-    c.offroad = !pit && Math.abs(c.x) > CURB;
+    c.offroad = !pit && !flying && Math.abs(c.x) > CURB;
     if (c.offroad && c.v > 20) a -= 6 + (c.v - 20) * 0.45;
     if (pit && c.v > PIT_SPEED) a -= 30;
     if (c.fuel <= 0 && c.v > RESERVE_SPEED) a -= 6;
@@ -529,8 +537,12 @@ export class Race {
 
     c.steer += (clamp(ctl.steer, -1, 1) - c.steer) * Math.min(1, h * 9);
     const grip = Math.min(1, c.v / 16);
-    const want = c.steer * STEER * this.grip(c) * grip * (1 - (1 - feel.grip) * c.slip) - PUSH * k * c.v * c.v;
-    if (c.slip > 0) {
+    const want = c.steer * STEER * this.grip(c) * grip * (1 - (1 - feel.grip) * c.slip) - PUSH * t.pull[i] * c.v * c.v;
+    if (flying) {
+      // Flutuando, o carro segue para onde já ia e quase não vira.
+      c.vx += (want * AIR_GRIP - c.vx) * Math.min(1, h * 2);
+      c.skid = 0;
+    } else if (c.slip > 0) {
       // A traseira balança e o carro continua escorregando para onde já ia.
       const sway = Math.sin(this.time * 3.4 + c.lane) * Math.min(1, c.v / 45);
       c.vx += (want + sway * feel.sway * c.slip - c.vx) * Math.min(1, (h * 2.6) / c.slip);
@@ -545,6 +557,7 @@ export class Race {
 
     const old = c.dist;
     c.dist += (c.v * h) / clamp(1 - k * c.x, 0.6, 1.5);
+    this.float(c, old, h);
     this.hitBlocks(c, old, h);
     this.hitPitWall(c, old, h);
     this.hitHoles(c);
@@ -560,6 +573,24 @@ export class Race {
       c.lapsDone++;
       if (c.lapsDone === LAPS) c.finish = at;
       if (c.isPlayer) this.events.push(c.finish ? 'finish' : c.lapsDone === LAPS - 1 ? 'lastLap' : 'lap');
+    }
+  }
+
+  /** Baixa gravidade: a lombada lança o carro, que flutua e desce devagar. */
+  private float(c: Car, old: number, h: number): void {
+    const bumps = this.track.def.bumps;
+    if (!bumps) return;
+    const s = this.track.wrap(old), e = s + c.dist - old;
+    if (c.air > 0) {
+      c.rise -= FLOAT.g * h;
+      c.air += c.rise * h;
+      if (c.air > this.track.bumpAt(e) || c.rise > 0) return;
+      c.air = c.rise = 0;
+      if (c.isPlayer) this.events.push('land');
+    } else if (c.v > FLOAT.from && bumps.some((b) => s < b && e >= b)) {
+      c.air = BUMP.h;
+      c.rise = Math.min(FLOAT.max, c.v * FLOAT.kick);
+      if (c.isPlayer) this.events.push('jump');
     }
   }
 
@@ -650,7 +681,8 @@ export class Race {
       gap -= Math.round(gap / L) * L; // retardatários também colidem
       const dx = b.x - a.x;
       const oy = CAR_LEN - Math.abs(gap), ox = CAR_WID - Math.abs(dx);
-      if (oy <= 0 || ox <= 0) continue;
+      // Na baixa gravidade, um pode passar por cima do outro
+      if (oy <= 0 || ox <= 0 || Math.abs(a.air - b.air) > 1.1) continue;
       // Quem está manobrando na vaga não é empurrado: o outro é que para ou se afasta.
       if (a.bay >= 0 || b.bay >= 0) {
         if (a.bay >= 0 && b.bay >= 0) continue;
