@@ -117,7 +117,7 @@ export class Hud {
       else if (p.hop > 0) hint = 'Buraco! O carro perdeu velocidade';
       else if (p.lapsDone === 0 && gate) {
         const [a, b] = gate.lanes[0], way = gate.lanes.length > 1 ? 'por um dos lados' : a + b < -1 ? 'pela esquerda' : a + b > 1 ? 'pela direita' : 'pelo meio';
-        hint = `${{ wall: 'Parede', rubble: 'Pedras', balloon: 'Balões', satellite: 'Pedaço de satélite', meteor: 'Meteoros' }[gate.kind]} na pista! Passe ${way}`;
+        hint = `${{ wall: 'Parede', rubble: 'Pedras', balloon: 'Balões', satellite: 'Pedaço de satélite', meteor: 'Meteoros', works: 'Obras' }[gate.kind]} na pista! Passe ${way}`;
       } else if (p.lapsDone === 0 && this.track.def.holes?.some((o) => o.s > s && o.s - s < 140)) hint = 'Buracos na pista! Desvie deles';
       else if (p.lapsDone === 0 && this.track.def.bumps?.some((b) => b > s - 40 && b - s < 170)) hint = 'Baixa gravidade! Alinhe o carro antes da lombada: no ar ele quase não vira';
       else if (!race.autoGear && race.rpm(p) > 0.97 && p.gear < 5) hint = `Suba a marcha (${touching() ? '+' : 'E'})`;

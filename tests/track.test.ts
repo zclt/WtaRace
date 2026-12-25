@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASTLE, DESCENT, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, ORBIT, ORBITAL, RASTRO, rastroWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
+import { CASTLE, DESCENT, DREAD, HORROR, INFINITY, ISLAND, islandWater, JUNGLE, jungleWater, OCEAN, oceanLand, ORBIT, ORBITAL, RASTRO, rastroWater, SHORE, SKYLINE, skylineWater, Terrain, Track, TRACKS, PIT, WILDS, newSample, shoulderDrop } from '../src/track.ts';
 
 for (const def of TRACKS) {
 const t = new Track(def);
@@ -166,4 +166,22 @@ test('Estação Orbital: trechos na ordem, anel inclinado para dentro, lombadas 
   const top = t.at(float[0], p).y, low = t.at(dive[1] + 30, p).y, end = t.at(lift[1] + 60, p).y;
   console.log(`mergulho de ${(top - low).toFixed(0)} m, subida de ${(end - low).toFixed(0)} m`);
   assert.ok(top - low > 45 && end - low > 45);
+});
+
+test('Costa dos Arranha-Céus: trechos na ordem, orla no nível do mar, BR-101 alta e reta, e túnel em curva', () => {
+  const t = new Track(SKYLINE), g = new Terrain(t), p = newSample(), { north, center, ramp, highway, woods, jetty } = SHORE, [a, b] = SKYLINE.tunnel!;
+  let last = PIT.end;
+  for (const [i, j] of [north, center, ramp, highway, [a, b], woods, jetty]) { assert.ok(i >= last && j > i); last = j; }
+  assert.ok(last < t.length);
+  let shore = Infinity;
+  for (let s = 0; s < t.length; s += 4) { t.at(s, p); shore = Math.min(shore, -skylineWater(p.x, p.z)); }
+  for (let s = highway[0] + 40; s < highway[1] - 100; s += 5) assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 400, `curva na BR-101 em s=${s}`);
+  const up = t.at(highway[0] + 40, p).y - t.at(center[0], p).y, turn = Math.abs(t.k[t.index((a + b) / 2)]);
+  console.log(`mar a ${shore.toFixed(0)} m da pista, BR-101 ${up.toFixed(0)} m acima do centro, túnel com raio de ${(1 / turn).toFixed(0)} m`);
+  assert.ok(shore > 25 && up > 18 && turn > 1 / 250);
+  // A praia acompanha a avenida: areia perto, água mais longe
+  for (let s = 0; s < 400; s += 20) {
+    t.at(s, p);
+    assert.ok(skylineWater(p.x + 120, p.z) > 0 && g.at(p.x + 120, p.z) < 0, `sem mar ao lado da avenida em s=${s}`);
+  }
 });

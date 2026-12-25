@@ -68,10 +68,11 @@ body { --ink: #060912; --soft: #b4c0d6; --line: #ffffff2e; --accent: #35e4d4; }
 [data-theme="horror"] { --accent: #ff5a3c; }
 [data-theme="rastro"] { --accent: #f2b05e; }
 [data-theme="orbit"] { --accent: #8fd8ff; }
+[data-theme="skyline"] { --accent: #ffe04a; }
 
 /* Telas: sem desfoque nem sombra, que pesam demais no vídeo integrado */
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: safe center; align-items: flex-start; gap: 1.3rem; padding: 5vh 3rem 5vh 4vw; width: min(44rem, 100%); background: #060912eb; border-right: 2px solid var(--accent); overflow: auto; scrollbar-color: #ffffff59 transparent; color: #eef4ff; font: 400 1rem/1.45 Bahnschrift, "Segoe UI", sans-serif; }
-.screen:has(table.cup) { width: min(72rem, 100%); }
+.screen:has(table.cup) { width: min(78rem, 100%); }
 .screen:has(> [hidden] table.cup) { width: min(44rem, 100%); }
 h1 { font-size: 2.1rem; line-height: 1; font-weight: 700; font-style: italic; text-transform: uppercase; }
 h2 { font-size: 3.4rem; line-height: 1; font-weight: 700; text-wrap: balance; }
@@ -92,7 +93,7 @@ tbody tr { border-top: 1px solid var(--line); }
 tr.me { background: #ffffff1f; font-weight: 700; }
 #cup, #resCup { width: 100%; }
 #cup p { margin-bottom: .8rem; }
-.cup td, .cup th { padding: .55rem .45rem; white-space: nowrap; }
+.cup td, .cup th { padding: .55rem .3rem; white-space: nowrap; }
 .cup th { font-stretch: 75%; }
 .cup td:nth-child(n+3), .cup th:nth-child(n+3) { text-align: right; }
 .cup td:last-child { font-weight: 700; color: var(--accent); }
@@ -123,7 +124,7 @@ tr.me { background: #ffffff1f; font-weight: 700; }
 #trackInfo dl { display: grid; grid-template-columns: auto auto; gap: .8rem 1.8rem; }
 #trackInfo dt { color: var(--soft); font-size: .95rem; }
 #trackInfo dd { font-size: 1.5rem; line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; }
-#tracks { display: grid; grid-template-columns: repeat(17, minmax(0, 1fr)); gap: .45rem; }
+#tracks { display: grid; grid-template-columns: repeat(18, minmax(0, 1fr)); gap: .45rem; }
 #tracks button { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: .4rem; min-height: 8.6rem; padding: .7rem .65rem; background: #111726; border-top: 3px solid #4a5468; text-align: left; font-size: 1rem; line-height: 1.15; }
 #tracks button:hover { background: #222a3d; border-color: var(--accent); }
 #tracks small { position: absolute; top: .6rem; left: .8rem; font-size: 1rem; color: var(--soft); }

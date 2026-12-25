@@ -29,7 +29,7 @@ export interface TrackDef {
   name: string;
   /** Nome curto, para a tabela do campeonato. */
   short?: string;
-  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror' | 'rastro' | 'orbit';
+  theme: 'coast' | 'city' | 'snow' | 'mine' | 'desert' | 'forest' | 'rain' | 'west' | 'dino' | 'ruins' | 'park' | 'island' | 'jungle' | 'ocean' | 'horror' | 'rastro' | 'orbit' | 'skyline';
   /** x (leste), y (altura), z (sul). O primeiro ponto é a linha de largada. */
   points: XYZ[];
   /** Aviso mostrado no menu. */
@@ -72,7 +72,7 @@ export interface Gravel { from: number; to: number; side: 1 | -1; }
 /** Pedras do meio da pista até a parede: side 1 fecha a direita, -1 a esquerda. */
 export interface RockFall { from: number; to: number; side: 1 | -1; }
 /** Obstáculo sólido, do lado l até o lado r da pista. ±EDGE quer dizer até a ruína ao lado, sem passagem. */
-export interface Block { from: number; to: number; l: number; r: number; kind: 'rubble' | 'wall' | 'satellite' | 'meteor'; }
+export interface Block { from: number; to: number; l: number; r: number; kind: 'rubble' | 'wall' | 'satellite' | 'meteor' | 'works'; }
 /** Curva inclinada: `tilt` é quanto a pista sobe por metro para a direita. Entra e sai aos poucos, dentro do trecho. */
 export interface Bank { from: number; to: number; tilt: number; }
 /** Lombada: meio comprimento e altura da crista. */
@@ -472,7 +472,33 @@ export const ORBITAL: TrackDef = {
 };
 /** Trechos da estação, em metros a partir da largada. */
 export const ORBIT = { ring: [324, 708], glass: [728, 936], garden: [1196, 1366], solar: [1376, 1880], float: [1950, 2300], dive: [2200, 2690], lift: [2760, 3230] } satisfies Record<string, [number, number]>;
-export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR, RASTRO, ORBITAL];
+/**
+ * Inspirada em Balneário Camboriú: a avenida da praia sob a parede de arranha-céus, a roda-gigante na Barra Norte, o centro
+ * em esquinas de 90 graus, a alça que sobe até a BR-101, o túnel em curva dentro do morro, e a descida pela mata até o molhe.
+ */
+export const SKYLINE: TrackDef = {
+  id: 'camboriu', name: 'Costa dos Arranha-Céus', short: 'Camboriú', theme: 'skyline', surface: 'sand',
+  note: 'Tarde de sol em uma metrópole à beira-mar, inspirada em Balneário Camboriú. Na orla, a areia segura o carro. No centro, obras fecham meia pista em 3 pontos. Na BR-101, a reta pede nitro.',
+  points: grade(streets([300, 0, 200], [
+    [300, 0, -420, 110], [130, 0, -420, 55], [130, 0, -230, 42], [20, 0, -230, 42], [20, 0, -90, 42], [-95, 0, -90, 42], [-95, 0, -420, 95], [-290, 0, -420, 95],
+    [-290, 0, 380, 140], [-20, 0, 380, 70], [40, 0, 270, 70], [300, 0, 440, 80],
+  ]), [[0, 5], [520, 5], [800, 6], [1290, 7], [1760, 28], [2340, 28], [2560, 26], [2960, 5], [3400, 5]]),
+  // Obras: meia pista fechada, sempre nas retas do centro
+  blocks: [
+    { from: 826, to: 836, l: 0.3, r: EDGE, kind: 'works' }, { from: 1296, to: 1306, l: -EDGE, r: -0.3, kind: 'works' }, { from: 1404, to: 1414, l: 0.3, r: EDGE, kind: 'works' },
+  ],
+  patches: [{ from: 380, to: 430, x: 4, w: 4.2 }, { from: 590, to: 630, x: 0, w: 11 }, { from: 2985, to: 3035, x: 4, w: 4.2 }],
+  tunnel: [2310, 2545],
+};
+/** Trechos da Costa dos Arranha-Céus, em metros a partir da largada. */
+export const SHORE = { north: [518, 730], center: [780, 1430], ramp: [1430, 1738], highway: [1738, 2300], woods: [2560, 2900], jetty: [2902, 3072] } satisfies Record<string, [number, number]>;
+/** Onde fica o mar: metros para dentro da água (negativo na areia). A leste, a praia; ao norte e ao sul, as barras. */
+export function skylineWater(x: number, z: number): number {
+  return Math.max(x - 374 - 4 * Math.sin(z * 0.022), Math.min(-486 - z, x - 50), Math.min(z - 436, x - 120));
+}
+/** Altura da areia, que desce devagar até a água. */
+export const skylineSand = (wet: number): number => Math.min(4.1, -0.078 * wet);
+export const TRACKS: TrackDef[] = [COAST, CITY, SNOW, MINE, DESERT, FOREST, INFINITY, WEST, DINO, RUINS, PARK, ISLAND, JUNGLE, OCEAN, HORROR, RASTRO, ORBITAL, SKYLINE];
 
 const STEP = 2;
 
@@ -758,6 +784,15 @@ export class Terrain {
         const wet = rastroWater(x, z), bank = Math.max(0, -wet - 12);
         h += (Math.min(h, 1.2 + 0.12 * bank + 0.004 * bank * bank) - h) * smooth(RIVER_HEAD - 4, RIVER_HEAD + 12, x) * smooth(24, 50, d);
         this.h[j * this.nx + i] = h + (-4 - h) * smooth(-17, 4, wet);
+        continue;
+      }
+      if (track.def.theme === 'skyline') {
+        // Cidade plana até a areia; morros de mata a oeste da rodovia e em volta do túnel e da descida
+        const roll = 0.5 + 0.3 * Math.sin(x * 0.02 + z * 0.012) + 0.2 * Math.sin(z * 0.028 - x * 0.015 + 1);
+        h += smooth(-315, -440, x) * smooth(34, 150, d) * (14 + 56 * roll * roll) + smooth(250, 340, z) * smooth(130, 30, x) * smooth(28, 100, d) * (18 + 30 * roll);
+        const wet = skylineWater(x, z);
+        h += (-7 - h) * smooth(-10, 14, wet);
+        this.h[j * this.nx + i] = wet > -70 ? Math.min(h, skylineSand(wet) - 0.9) : h;
         continue;
       }
       if (track.def.theme === 'west') {

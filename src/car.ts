@@ -36,6 +36,7 @@ const SPRAY: Partial<Record<Theme, { colors: number[]; always?: number }>> = {
   park: { colors: [0xfff6da, 0xffe29a, 0xffffff] },
   rastro: { colors: [0xc8d4de, 0xcbb994, 0xe4ecf2] },
   orbit: { colors: [0xe8f8ff, 0xa9dcf5, 0xffffff] },
+  skyline: { colors: [0xf3dca6, 0xe2c488, 0xfff0cc] },
 };
 const sprayGeo = new Map<Theme, BufferGeometry>();
 /** Pelotas levantadas pelas rodas de trás. */
@@ -50,8 +51,8 @@ function spray(colors: number[]): BufferGeometry {
 }
 let flameGeo: BufferGeometry | null = null;
 
-const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8], island: [1.03, 0.95, 0.86], jungle: [1, 1, 0.94], rastro: [1.03, 0.94, 0.86], orbit: [1.02, 0.99, 1.04] };
-const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d, island: 0x37363c, jungle: 0x2c3230, ocean: 0x363b46, rastro: 0x36343c };
+const TONE: Partial<Record<Theme, [number, number, number]>> = { snow: [0.98, 0.9, 0.94], desert: [1.02, 0.97, 0.86], rain: [0.84, 0.9, 0.97], west: [0.95, 0.92, 0.9], dino: [0.94, 0.95, 0.88], ruins: [1.04, 0.9, 0.8], island: [1.03, 0.95, 0.86], jungle: [1, 1, 0.94], rastro: [1.03, 0.94, 0.86], orbit: [1.02, 0.99, 1.04], skyline: [1.03, 1, 0.95] };
+const SHADOW: Partial<Record<Theme, number>> = { snow: 0x2c2d42, desert: 0x3c3632, rain: 0x272b34, west: 0x5a3f28, dino: 0x323a36, ruins: 0x352d2d, island: 0x37363c, jungle: 0x2c3230, ocean: 0x363b46, rastro: 0x36343c, skyline: 0x2b2f3a };
 
 type P = [number, number, number];
 /** Cortes da carroceria, da frente para trás: z, meia largura e altura da soleira, da cintura, do ombro, da borda de cima e altura no meio. */
@@ -119,7 +120,7 @@ function body(color: number, night: boolean, theme: Theme): BufferGeometry {
 /** Pistas em que cada carro muda de cor com a luz do lugar. */
 const OWN: Theme[] = ['mine', 'forest', 'park', 'horror'];
 /** De dia, mas com trechos de sombra: muda de cor sem acender os faróis. */
-const SHADED: Theme[] = [...OWN, 'jungle', 'ocean', 'rastro'];
+const SHADED: Theme[] = [...OWN, 'jungle', 'ocean', 'rastro', 'skyline'];
 
 /** Todos os carros da corrida. */
 export class Fleet {
