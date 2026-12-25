@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, ORBITAL, PARK, PIT, PIT_WALL, RASTRO, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, ORBITAL, PARK, PIT, PIT_WALL, RASTRO, RUINS, SHORE, SKYLINE, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, NITROS, Race, REFILL, RIVALS } from '../src/sim.ts';
 
 const track = new Track();
@@ -252,7 +252,7 @@ test('areia e poças: tiram velocidade; a poça faz deslizar mais que a areia', 
   assert.ok(water.skid > sand.skid * 1.5);
 });
 
-for (const def of [DESERT, WEST, PARK, RASTRO, ORBITAL]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
+for (const def of [DESERT, WEST, PARK, RASTRO, ORBITAL, SKYLINE]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
   const t = new Track(def);
   for (const p of def.patches!) {
     assert.ok(p.from > PIT.end + 60 && p.to < t.length - 100);
@@ -566,4 +566,23 @@ test('curva inclinada: segura o carro mais que a mesma curva plana; e o gelo der
   assert.ok(banked > 0 && banked < flat * 0.8, `${banked} e ${flat}`);
   const full = ORBITAL.patches!.find((p) => p.x === 0)!.from, ice = crossing(ORBITAL, full, 0, 0.8), dry = crossing({ ...ORBITAL, patches: [] }, full, 0, 0.8);
   assert.ok(ice.v < dry.v - 1.5 && ice.skid > 0.02 && dry.skid === 0);
+});
+
+test('arranha-céus: obras só no centro, nas retas, longe entre si e da areia, e os rivais desviam delas', () => {
+  const t = new Track(SKYLINE), r = new Race(t);
+  let last = -Infinity, hits = 0;
+  assert.equal(t.gates.length, 3);
+  for (const g of t.gates) {
+    assert.ok(g.kind === 'works' && g.from > SHORE.center[0] && g.to < SHORE.center[1] && g.from - last > 95);
+    assert.ok(g.lanes.length > 0 && g.lanes.every(([a, b]) => b - a > 3));
+    for (let s = g.from - 25; s < g.to + 5; s += 2) assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 150, `curva junto das obras em s=${s}`);
+    for (const p of SKYLINE.patches!) assert.ok(p.to < g.from - 60 || p.from > g.to + 60, `areia perto demais em s=${p.from}`);
+    last = g.to;
+  }
+  r.demo = true;
+  run(r, () => {
+    for (const c of r.cars) { const s = t.wrap(c.dist); if (c.v < 15 && t.gates.some((g) => s > g.from - 4 && s < g.to)) hits++; }
+    return r.cars.every((c) => c.lapsDone >= 2);
+  });
+  assert.equal(hits, 0);
 });

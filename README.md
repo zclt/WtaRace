@@ -1,6 +1,6 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em dezessete pistas. Jogue em
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em dezoito pistas. Jogue em
 https://zclt.github.io/WtaRace/, no computador ou no celular.
 
 | # | Pista | Lugar | O que exige cuidado |
@@ -22,6 +22,7 @@ https://zclt.github.io/WtaRace/, no computador ou no celular.
 | 15 | Noite do Terror | Campo aberto e milharais sob a lua vermelha, com zumbis, lobisomens e vampiros | |
 | 16 | Serra do Rio do Rastro | Serra catarinense no fim da tarde: mirante, descida em zigue-zague, cachoeiras, vila e túnel | Pedras, neblina, asfalto molhado e brita |
 | 17 | Estação Orbital | Pista suspensa na borda do espaço, com a Terra embaixo e o sol nascendo | Destroços, meteoros, gelo e lombadas de baixa gravidade |
+| 18 | Costa dos Arranha-Céus | Metrópole à beira-mar em tarde de sol, inspirada em Balneário Camboriú, com um trecho da BR-101 | Areia na orla e obras no centro |
 
 Há dois modos, escolhidos no menu:
 
@@ -134,6 +135,12 @@ mergulho até as nuvens, com aurora, e a subida ao lado do elevador espacial. Em
 satélite e meteoros fecham meia pista: esquerda, direita, direita e esquerda. Das 4 placas de gelo, 3 cobrem meia pista e
 1 cobre a pista toda. A estação gira devagar durante a volta, por isso a Terra muda de lugar no céu.
 
+A Costa dos Arranha-Céus é inspirada em Balneário Camboriú, com as distâncias encurtadas e prédios inventados. A volta sai
+da avenida da praia, contorna a roda-gigante, corta o centro em esquinas de 90°, sobe para a BR-101, passa por um túnel em
+curva e desce o morro por baixo dos bondinhos até o molhe. Das 3 manchas de areia, todas na beira do mar, 2 cobrem meia
+pista e 1 cobre a pista toda. No centro, obras com cones fecham meia pista em 3 pontos: direita, esquerda e direita. A
+BR-101 é a reta mais rápida, boa para o nitro, e não tem trânsito: a pista do outro sentido fica vazia.
+
 ## Desenvolver
 
 Precisa do Node.js 24 (a versão usada na publicação). Na primeira vez, rode `npm install`.
@@ -176,6 +183,7 @@ ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Cod
 | `src/horror.ts`, `src/monsters.ts` | Cenário da Noite do Terror (fazenda, milharais, vila, planície e castelo) e os zumbis, vampiros, lobisomens e morcegos |
 | `src/rastro.ts` | Cenário da serra catarinense: campos, mirante, paredões, cachoeiras, rio, vila e túnel |
 | `src/orbit.ts` | Cenário da estação espacial: doca, núcleo, túnel, estufa, painéis, nuvens, elevador, e a Terra no céu |
+| `src/skyline.ts` | Cenário da metrópole à beira-mar: prédios, praia, roda-gigante, obras, BR-101, túnel, bondinhos e molhe |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/party.ts` | Festa da chegada: fogos, confete e serpentina |
