@@ -82,6 +82,8 @@ Campos opcionais de `TrackDef`:
 | --- | --- | --- |
 | `surface` e `patches` | Manchas de neve, areia, água, pipoca ou asfalto molhado | Serra, Deserto, Off Road, Parque, Rastro |
 | `blocks` | Pedras e paredes sólidas, com passagem | Terra Devastada |
+| `banks` | Curva inclinada, que segura o carro | Orbital |
+| `bumps` | Lombadas de baixa gravidade: o carro flutua por até uns 140 m, só em reta | Orbital |
 | `rocks` | Desmoronamento que fecha meia pista | Mina, Rastro |
 | `gravel` | Brita fora do asfalto, de um lado, na saída das curvas | Rastro |
 | `holes` | Buracos que tiram velocidade | Terra Devastada |
@@ -181,7 +183,7 @@ export class Farm extends World {
 | --- | --- | --- |
 | `src/main.ts` | Importar a classe e pôr em `stageFor` | O typecheck acusa |
 | `src/style.css` | Cor em `[data-theme="..."] { --accent }` | **Nada avisa**: fica a cor padrão |
-| `src/style.css` | Número de colunas em `#tracks` (`repeat(16, ...)`) | **Nada avisa**: sobra um cartão na segunda linha |
+| `src/style.css` | Número de colunas em `#tracks` (`repeat(17, ...)`) | **Nada avisa**: sobra um cartão na segunda linha |
 | `src/style.css` | Conferir se a tabela do campeonato ainda cabe (`table.cup`, `#stage:has(#cup...)`) | **Nada avisa** |
 | `src/car.ts` | `TONE` e `SHADOW` de dia; `OWN` em pista escura; `SHADED` com trechos de sombra; `SPRAY` para o que as rodas levantam | **Nada avisa**: o carro fica com a luz errada |
 | `tests/track.test.ts` | Um teste do que é próprio da pista: ordem dos trechos, água, altura da ponte | |

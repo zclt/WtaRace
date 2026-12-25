@@ -1,6 +1,6 @@
 # WTA Race
 
-Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em dezesseis pistas. Jogue em
+Corrida 3D no navegador: 4 voltas contra 5 rivais do computador, em dezessete pistas. Jogue em
 https://zclt.github.io/WtaRace/, no computador ou no celular.
 
 | # | Pista | Lugar | O que exige cuidado |
@@ -21,6 +21,7 @@ https://zclt.github.io/WtaRace/, no computador ou no celular.
 | 14 | Travessia Oceânica | Ponte contínua em alto-mar, em dia de sol, com um túnel submerso de vidro | |
 | 15 | Noite do Terror | Campo aberto e milharais sob a lua vermelha, com zumbis, lobisomens e vampiros | |
 | 16 | Serra do Rio do Rastro | Serra catarinense no fim da tarde: mirante, descida em zigue-zague, cachoeiras, vila e túnel | Pedras, neblina, asfalto molhado e brita |
+| 17 | Estação Orbital | Pista suspensa na borda do espaço, com a Terra embaixo e o sol nascendo | Destroços, meteoros, gelo e lombadas de baixa gravidade |
 
 Há dois modos, escolhidos no menu:
 
@@ -126,6 +127,13 @@ Placas laranja mostram o lado livre. No meio da descida a neblina encurta a vis�
 faz derrapar: 2 manchas cobrem meia pista e 1 cobre a pista toda. Na saída das curvas mais fechadas há brita, que segura
 o carro. A pista é inspirada na serra de verdade, com as distâncias encurtadas; os quatis ficam só na beira da estrada.
 
+A Estação Orbital sai da doca, dá a volta no núcleo por um anel inclinado, que segura o carro na curva, e passa por um
+túnel de vidro, uma estufa e um campo de painéis solares. Na baixa gravidade, 3 lombadas fazem o carro flutuar por mais de
+1 segundo: no ar ele não acelera nem freia, a não ser com nitro, e quase não vira, então alinhe antes. Depois vêm o
+mergulho até as nuvens, com aurora, e a subida ao lado do elevador espacial. Em 4 pontos, sempre em reta, pedaços de
+satélite e meteoros fecham meia pista: esquerda, direita, direita e esquerda. Das 4 placas de gelo, 3 cobrem meia pista e
+1 cobre a pista toda. A estação gira devagar durante a volta, por isso a Terra muda de lugar no céu.
+
 ## Desenvolver
 
 Precisa do Node.js 24 (a versão usada na publicação). Na primeira vez, rode `npm install`.
@@ -167,6 +175,7 @@ ligado e como conferir. Ele serve para pessoas e também é lido pelo Claude Cod
 | `src/ocean.ts`, `src/ships.ts`, `src/sealife.ts` | Cenário do alto-mar (ilha, ponte e túnel de vidro), navios e pesqueiros, e os bichos do mar |
 | `src/horror.ts`, `src/monsters.ts` | Cenário da Noite do Terror (fazenda, milharais, vila, planície e castelo) e os zumbis, vampiros, lobisomens e morcegos |
 | `src/rastro.ts` | Cenário da serra catarinense: campos, mirante, paredões, cachoeiras, rio, vila e túnel |
+| `src/orbit.ts` | Cenário da estação espacial: doca, núcleo, túnel, estufa, painéis, nuvens, elevador, e a Terra no céu |
 | `src/weather.ts` | Neve, poeira, chuva e raios |
 | `src/geo.ts` | Peças 3D (caixas, cones, bolas) com a luz gravada nas cores |
 | `src/party.ts` | Festa da chegada: fogos, confete e serpentina |

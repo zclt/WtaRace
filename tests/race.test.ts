@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, PARK, PIT, PIT_WALL, RASTRO, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
+import { BAY_LEN, bayAt, BAYS, DESERT, FOREST, ghostAt, MINE, ORBITAL, PARK, PIT, PIT_WALL, RASTRO, RUINS, SNOW, Track, TRACKS, WEST } from '../src/track.ts';
 import { LAPS, NITROS, Race, REFILL, RIVALS } from '../src/sim.ts';
 
 const track = new Track();
@@ -252,7 +252,7 @@ test('areia e poças: tiram velocidade; a poça faz deslizar mais que a areia', 
   assert.ok(water.skid > sand.skid * 1.5);
 });
 
-for (const def of [DESERT, WEST, PARK, RASTRO]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
+for (const def of [DESERT, WEST, PARK, RASTRO, ORBITAL]) test(def.name + ': manchas longe da largada e do box, e as parciais deixam passagem', () => {
   const t = new Track(def);
   for (const p of def.patches!) {
     assert.ok(p.from > PIT.end + 60 && p.to < t.length - 100);
@@ -513,4 +513,57 @@ test('brita: só fora do asfalto, na saída das curvas, e segura mais o carro qu
   const [on, off] = [slow(true), slow(false)];
   console.log(`de 144 km/h: ${(on * 3.6).toFixed(0)} na brita, ${(off * 3.6).toFixed(0)} na grama`);
   assert.ok(on < off - 3 && on > 5);
+});
+
+test('estação: destroços nas retas, longe da largada, do box, do gelo e entre si, e os rivais desviam deles', () => {
+  const t = new Track(ORBITAL), r = new Race(t);
+  let last = -Infinity, hits = 0;
+  assert.equal(t.gates.length, 4);
+  for (const g of t.gates) {
+    assert.ok(g.from > PIT.end + 60 && g.to < t.length - 100 && g.from - last > 95);
+    assert.ok(g.lanes.length > 0 && g.lanes.every(([a, b]) => b - a > 3));
+    for (let s = g.from - 40; s < g.to + 5; s += 2) assert.ok(Math.abs(t.k[t.index(s)]) < 1 / 150, `curva junto dos destroços em s=${s}`);
+    for (const p of ORBITAL.patches!) assert.ok(p.to < g.from - 60 || p.from > g.to + 60, `gelo perto demais em s=${p.from}`);
+    last = g.to;
+  }
+  r.demo = true;
+  run(r, () => {
+    for (const c of r.cars) { const s = t.wrap(c.dist); if (c.v < 15 && t.gates.some((g) => s > g.from - 4 && s < g.to)) hits++; }
+    return r.cars.every((c) => c.lapsDone >= 2);
+  });
+  assert.equal(hits, 0);
+});
+
+test('baixa gravidade: rápido, o carro flutua, quase não vira e pousa antes dos meteoros; devagar, só passa por cima', () => {
+  const t = new Track(ORBITAL), b = ORBITAL.bumps!.at(-1)!;
+  const pass = (v: number, steer = 0, nitro = false) => {
+    const r = new Race(t), p = r.player;
+    r.cars.splice(0, RIVALS.length); r.update(4);
+    Object.assign(p, { dist: b - 4, x: 0, v, gear: 5, vx: 0, steer: 0, nitroT: nitro ? 2.6 : 0 });
+    r.controls.gas = true;
+    r.controls.steer = steer;
+    let high = 0, air = 0, end = 0, side = 0;
+    for (let i = 0; i < 240; i++) { r.update(1 / 60); high = Math.max(high, p.air); if (p.air > 0) { air += 1 / 60; end = p.dist; side = Math.abs(p.x); } }
+    return { high, air, end, side, events: r.events.filter((e) => e === 'jump' || e === 'land').join() };
+  };
+  const fast = pass(60), slow = pass(12), boost = pass(85, 0, true), turn = pass(60, 1);
+  console.log(`a 216 km/h: ${fast.air.toFixed(1)} s no ar, até ${fast.high.toFixed(1)} m, por ${(fast.end - b).toFixed(0)} m; com nitro, ${(boost.end - b).toFixed(0)} m`);
+  assert.ok(fast.air > 1.2 && fast.air < 2.2 && fast.high > 1.4 && fast.events === 'jump,land');
+  assert.ok(slow.air === 0 && slow.events === '');
+  assert.ok(boost.end < t.gates.find((g) => g.from > b)!.from - 10, 'o carro pousa em cima dos meteoros');
+  assert.ok(turn.side > 1 && turn.side < 11 * fast.air * 0.6, `desvio no ar de ${turn.side} m`);
+});
+
+test('curva inclinada: segura o carro mais que a mesma curva plana; e o gelo derrapa', () => {
+  const drift = (def: typeof SNOW) => {
+    const r = new Race(new Track(def)), p = r.player;
+    r.cars.splice(0, RIVALS.length); r.update(4);
+    Object.assign(p, { dist: 450, x: 0, v: 65, gear: 5, vx: 0, steer: 0 });
+    for (let i = 0; i < 45; i++) r.update(1 / 60);
+    return p.x;
+  };
+  const banked = drift(ORBITAL), flat = drift({ ...ORBITAL, banks: [] });
+  assert.ok(banked > 0 && banked < flat * 0.8, `${banked} e ${flat}`);
+  const full = ORBITAL.patches!.find((p) => p.x === 0)!.from, ice = crossing(ORBITAL, full, 0, 0.8), dry = crossing({ ...ORBITAL, patches: [] }, full, 0, 0.8);
+  assert.ok(ice.v < dry.v - 1.5 && ice.skid > 0.02 && dry.skid === 0);
 });

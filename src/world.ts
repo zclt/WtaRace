@@ -246,7 +246,7 @@ export abstract class World {
 
   protected point(s: number, off: number, up = 0): P {
     const p = this.track.at(s, newSample()), h = Math.hypot(p.tx, p.tz);
-    return [p.x - (p.tz / h) * off, p.y + this.drop(off) + up, p.z + (p.tx / h) * off];
+    return [p.x - (p.tz / h) * off, p.y + this.drop(off) + off * this.track.tiltAt(this.track.wrap(s)) + up, p.z + (p.tx / h) * off];
   }
 
   protected buildRoad(): void {
@@ -314,7 +314,7 @@ export abstract class World {
     return Math.sqrt(best);
   }
 
-  private blocks: Geo[] = [];
+  protected blocks: Geo[] = [];
 
   /** Põe uma peça ao lado da pista, com a frente virada para ela. */
   protected put(s: number, off: number, make: (g: Geo) => void, clear = 17): void {
